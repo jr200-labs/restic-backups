@@ -1,134 +1,279 @@
 [
   {
-    "objectID": "configuration.html",
-    "href": "configuration.html",
-    "title": "Configuration",
+    "objectID": "generic.html",
+    "href": "generic.html",
+    "title": "Repositories and Restic",
     "section": "",
-    "text": "Copy the template and replace its CHANGE_ME values:\nThere is no default configuration path. Pass --config before the command, or set it once for the current shell:\nTo use an encrypted configuration, encrypt it with SOPS and enable decryption with either --sops or RESTIC_BACKUPS_SOPS=1:\nSee SOPS for age key setup, selective encryption, .sops.yaml, environment variables, and safe editing.\nThe values of id fields are user-defined names. They only need to be unique within their section; references in other sections must match them exactly. Every item may also have an optional description for user notes. Descriptions do not affect backup behavior.",
+    "text": "The generic subcommand manages configured restic repositories, snapshots, and advanced restic passthrough. Use the unified job command to list and run jobs.\nSet RESTIC_BACKUPS_CONFIG first, or pass --config before generic. See the Quick Start for a complete first backup.",
     "crumbs": [
-      "Setup",
-      "Configuration"
+      "Commands",
+      "Repositories and Restic"
     ]
   },
   {
-    "objectID": "configuration.html#logging",
-    "href": "configuration.html#logging",
-    "title": "Configuration",
-    "section": "Logging",
-    "text": "Logging\nrestic-backups uses the standard Python logging framework and writes logs to stderr. Each entry includes a local ISO 8601 timestamp, level, logger name, and message:\n2026-08-03T11:44:44+0900 INFO     restic_backups.github_repository.workflow: github-org-example: discovered 18 GitHub repositories\nThe default level for application loggers is INFO. Pass the global --verbose option before the subcommand, or set RESTIC_BACKUPS_VERBOSE=1, to include DEBUG entries such as the Restic command being executed:\nuv run restic-backups --verbose job run documents\n\nexport RESTIC_BACKUPS_VERBOSE=1\nuv run restic-backups job run documents\nUser-facing Restic stdout and stderr are routed through the same logger, so Restic output also receives timestamps and levels. Machine-readable internal calls remain quiet unless they fail. Credentials and repository passwords are not included in application log messages.",
+    "objectID": "generic.html#commands",
+    "href": "generic.html#commands",
+    "title": "Repositories and Restic",
+    "section": "Commands",
+    "text": "Commands\n\n\n\n\n\n\n\n\n\nGroup\nCommand\nPurpose\nRepository access\n\n\n\n\nRepository\ngeneric repository list\nShow configured repositories\nRead-only\n\n\nRepository\ngeneric repository init [REPOSITORY] [--all] [--from-repository SOURCE] [--copy-all-snapshots | --copy-snapshot ID...] [--dry-run]\nInitialize new repositories\nYes\n\n\nRepository\ngeneric repository prime-cache [REPOSITORY]\nCache and validate repository metadata\nYes\n\n\nRepository\ngeneric repository copy SOURCE DESTINATION [SNAPSHOT_ID...] [--dry-run]\nCopy snapshots between repositories\nYes\n\n\nRepository\ngeneric repository prune [REPOSITORY] [OPTIONS]\nPrune or repack repository data\nYes\n\n\nRepository\ngeneric repository destroy [REPOSITORY] [--dry-run]\nPermanently erase one repository\nYes\n\n\nJob\njob list\nShow every configured job type\nNo\n\n\nJob\njob run [JOB_ID] --repository ID... [--dry-run]\nCreate snapshots in selected repositories\nYes\n\n\nSnapshot\ngeneric snapshot list [JOB_ID] [--repository ID]\nList snapshots for a configured backup\nYes\n\n\nSnapshot\ngeneric snapshot forget [JOB_ID] [--repository ID] [--dry-run]\nForget one tagged snapshot and prune\nYes\n\n\nRestic\ngeneric restic run --backup JOB_ID --repository ID ...\nPass trailing arguments directly to restic\nDepends on restic command\n\n\n\nCommands that accept [JOB_ID] prompt when it is omitted in an interactive terminal. Repository-specific operations also prompt when a job has several available repositories. A repository on disabled storage remains visible but cannot be selected. An uninitialized repository is likewise shown in the grey disabled section everywhere except the initialization picker. The UI checks for the Restic config file locally or with an S3 metadata request; it does not download repository contents. Non-interactive callers must provide the job ID and repository ID explicitly.\nThe top-level TUI provides described menus for repositories, jobs, snapshots, and advanced restic commands. Advanced restic reads the installed restic version’s command list and descriptions. After selection it shows the command’s restic usage, prompts for arguments, and prints the complete copyable uv run restic-backups command. Choose Run, Print only, or Cancel. Choose Help at any level to see help for the current section or selected restic command and return to the same menu. Showing help does not load the configuration, select a backup, or contact the repository. Back returns one level without restarting the menu tree. Entering --help or -h in the argument prompt has the same local-help behavior.\nFor restic ls, leave the argument prompt empty to choose from the job’s available tagged snapshots. The selected full snapshot ID is inserted into the copyable command. Enter an ID or latest directly to skip the picker.\n\nDry runs\nThe interactive menu shows a Dry run checkbox for repository initialization, copying, pruning, repository destruction, backup creation, and snapshot forgetting. Press Space to toggle it, then Enter to continue. A dry run performs any reads needed to report what would happen but does not initialize, copy, or destroy a repository, upload backup data, create a snapshot, forget a snapshot, or prune data.\nAdvanced restic commands show the same checkbox when the installed restic version advertises a native --dry-run flag for the selected command. Commands without that flag do not show the checkbox; use Print only to inspect their complete command without running it.\nExplicit commands can pass --dry-run directly to the managed write commands:\nuv run restic-backups generic repository init personal --dry-run\nuv run restic-backups generic repository copy personal-local personal-s3 --dry-run\nuv run restic-backups generic repository prune personal --dry-run\nuv run restic-backups job run documents --dry-run\nuv run restic-backups generic snapshot forget documents --dry-run\nuv run restic-backups generic repository destroy personal --dry-run\ngeneric repository list shows every restic repository, even when no configured job references it. job list shows every job type.\nThe Initialize TUI menu offers Empty for an independent repository and From existing to reuse a source repository’s chunker parameters. After choosing a source and destination, select None, All, or Select to initialize without snapshots, copy every snapshot, or choose particular snapshots. The batch equivalents are:\nuv run restic-backups generic repository init personal-sandisk \\\n  --from-repository personal-b2\n\nuv run restic-backups generic repository init personal-sandisk \\\n  --from-repository personal-b2 --copy-all-snapshots\n\nuv run restic-backups generic repository init personal-sandisk \\\n  --from-repository personal-b2 \\\n  --copy-snapshot 410b18a2 --copy-snapshot 4e5d5487\nPlain generic repository init prompts for one repository, with All uninitialized repositories as the first option. The picker checks repository state before selection: initialized repositories appear in a disabled Initialized repositories section above the existing Disabled repositories section. Scripts must pass a repository ID or --all. An existing repository is never reinitialized.\ngeneric repository prime-cache runs restic check --with-cache for one repository. It downloads repository indexes, snapshots, and tree metadata into the configured cache while also validating repository structure. It does not download backed-up file contents; restic only does that when --read-data is requested explicitly.",
     "crumbs": [
-      "Setup",
-      "Configuration"
+      "Commands",
+      "Repositories and Restic"
     ]
   },
   {
-    "objectID": "configuration.html#prometheus",
-    "href": "configuration.html#prometheus",
-    "title": "Configuration",
-    "section": "Prometheus",
-    "text": "Prometheus\nJob metrics are disabled by default. To enable them, deploy a Prometheus Pushgateway and set its URL in the process that runs restic-backups:\nexport RESTIC_BACKUPS_PROMETHEUS_PUSHGATEWAY_URL=http://pushgateway:9091\nuv run restic-backups job run documents\nThis environment variable is sufficient; Prometheus settings do not belong in config.yaml or config.sops.yaml. Every completed job run pushes these gauges:\n\n\n\n\n\n\n\nMetric\nMeaning\n\n\n\n\nrestic_backups_job_last_run_timestamp_seconds\nCompletion time\n\n\nrestic_backups_job_last_run_duration_seconds\nRun duration\n\n\nrestic_backups_job_last_run_success\nOverall result (1 or 0)\n\n\nrestic_backups_job_repository_success\nResult for each destination (1 or 0)\n\n\n\nMetrics are grouped by hostname and job ID. They also carry job_type and dry_run labels; the repository result additionally carries repository_id. Each push replaces the previous values for the same hostname and job ID. A Pushgateway connection failure is logged after a five-second timeout and does not change the backup result.\nPrometheus must scrape the Pushgateway separately. For example:\nscrape_configs:\n  - job_name: pushgateway\n    honor_labels: true\n    static_configs:\n      - targets:\n          - pushgateway:9091",
+    "objectID": "generic.html#copy-snapshots-between-repositories",
+    "href": "generic.html#copy-snapshots-between-repositories",
+    "title": "Repositories and Restic",
+    "section": "Copy snapshots between repositories",
+    "text": "Copy snapshots between repositories\nChoose Repositories → Copy to select a source, destination, and either all snapshots or particular snapshot IDs. If the destination is uninitialized, the workflow first runs restic init --from-repo SOURCE --copy-chunker-params so copied history and future direct backups use compatible chunk boundaries. An existing destination is never reinitialized. The equivalent explicit commands are:\n# Copy every snapshot not already present\nuv run restic-backups generic repository copy personal-local personal-s3\n\n# Copy selected snapshots\nuv run restic-backups generic repository copy \\\n  personal-local personal-s3 410b18a2 4e5d5487\nRestic reads the selected encrypted data from the source and writes it to the destination, so remote repositories can incur retrieval, request, transfer, and upload charges. Repeated runs skip snapshots already copied. During a real copy, restic-backups runs native restic copy --verbose with live terminal output, including elapsed time, percentage, and copied pack counts. Progress refreshes once per second by default; set RESTIC_PROGRESS_FPS to override that rate.\nRestic cannot change chunker parameters on an existing repository, so a destination initialized independently retains its existing parameters. Native copy also cannot use separate credentials or regions for two S3 backends; use an rclone backend for that case. See the restic copy documentation.",
     "crumbs": [
-      "Setup",
-      "Configuration"
+      "Commands",
+      "Repositories and Restic"
     ]
   },
   {
-    "objectID": "configuration.html#storage",
-    "href": "configuration.html#storage",
-    "title": "Configuration",
-    "section": "storage",
-    "text": "storage\nstorage describes the underlying place where repository data lives. Supported types are s3 for AWS S3 and S3-compatible services, and local for an existing local or mounted filesystem.\nAn S3 storage entry owns its service credentials:\nstorage:\n  - id: backblaze-b2\n    description: Backblaze B2 S3-compatible storage.\n    enabled: true\n    type: s3\n    endpoint: https://s3.us-west-004.backblazeb2.com\n    region: us-west-004\n    credentials:\n      access-key-id: \"...\"\n      secret-access-key: \"...\"\nBackblaze application key IDs and application keys use the same fields as AWS access keys. Several restic repositories may use one storage entry.\nenabled defaults to true. Set it to false to keep a storage entry and all of its repositories visible while making those repositories unavailable for selection. This is useful for an unmounted disk or a temporarily unused cloud account. A repository is selectable only when both its own enabled field and its storage entry are enabled. Disabled storage may retain credential placeholders because it is not contacted.\nA local storage entry gives an absolute filesystem root:\nstorage:\n  - id: sandisk-2tb\n    description: Mounted external backup disk.\n    enabled: true\n    type: local\n    path: /Volumes/SanDisk-2TB\nCommands that access a local repository fail before running restic when this path does not exist or is not a directory. This prevents an absent external disk from being silently replaced by a relative directory elsewhere.",
+    "objectID": "generic.html#prune-or-compact-a-repository",
+    "href": "generic.html#prune-or-compact-a-repository",
+    "title": "Repositories and Restic",
+    "section": "Prune or compact a repository",
+    "text": "Prune or compact a repository\nChoose Repositories → Prune / compact in the TUI. The maintenance menu uses the native restic prune options and provides:\n\nStandard prune: remove unused data with restic’s defaults;\nMinimize bandwidth: pass --max-unused unlimited and retain partly used data packs;\nMetadata only: pass --repack-cacheable-only and repack only cacheable metadata;\nCompact small packs: pass --repack-smaller-than SIZE;\nLimit repacking: pass --max-repack-size SIZE.\n\nSelect a repository, then use the Dry run checkbox to preview the operation. A real run requires confirmation. Explicit commands expose the same flags and accept --yes for deliberate non-interactive maintenance:\nuv run restic-backups generic repository prune personal --dry-run\nuv run restic-backups generic repository prune personal \\\n  --max-unused unlimited --yes\nSnapshots already share deduplicated data, so pruning does not combine them into one snapshot. It scans snapshot references, deletes wholly unused packs, and may download and re-upload partially used packs before deleting the originals. The configured local cache helps with metadata, but normal repacking still operates on repository data. Remote storage may therefore incur retrieval, request, and transfer charges. Use Metadata only, Minimize bandwidth, or --max-repack-size when limiting remote I/O matters.",
     "crumbs": [
-      "Setup",
-      "Configuration"
+      "Commands",
+      "Repositories and Restic"
     ]
   },
   {
-    "objectID": "configuration.html#restic-repositories",
-    "href": "configuration.html#restic-repositories",
-    "title": "Configuration",
-    "section": "restic-repositories",
-    "text": "restic-repositories\nrestic-repositories defines the encrypted repositories inside storage. Every entry links to one backend through storage-id and owns its restic password and optional cache directory.\nAn S3 repository selects a bucket and object-key prefix:\nrestic-repositories:\n  - id: personal-b2\n    description: Personal restic repository on Backblaze B2.\n    storage-id: backblaze-b2\n    enabled: true\n    bucket: example-bucket\n    key_prefix: voice-memos\n    cache-dir: .restic-cache/personal-b2\n    password: \"...\"\nFor S3, the storage endpoint identifies the service, region configures request signing, and the repository’s bucket plus key_prefix locate its data.\nA local repository selects a relative directory inside the storage path:\nrestic-repositories:\n  - id: personal-local\n    description: Personal restic repository on the external disk.\n    storage-id: sandisk-2tb\n    enabled: true\n    path: restic/personal\n    cache-dir: .restic-cache/personal-local\n    password: \"...\"\nLocal repository paths must be relative and cannot contain ... Restic creates the repository directory during initialization, but the storage root itself must already exist. Every restic repository needs its own encryption password, including repositories on local disks. Losing it makes the snapshots irrecoverable.\nDisabled repositories, and repositories whose storage is disabled, are ignored by commands and may retain CHANGE_ME placeholders. check-config checks every available repository and reports any remaining placeholders. Interactive repository pickers make an inexpensive initialization check before displaying their choices. Uninitialized repositories remain visible as disabled and cannot be selected; the initialization picker is the exception. The check looks only for Restic’s config file, using an S3 metadata request for remote storage, and does not retrieve backup data.\ncache-dir optionally selects restic’s local cache for this repository. ~ is expanded, and a relative path is resolved beside the selected config file. If omitted, restic uses its operating-system default. A repository-specific value takes precedence over RESTIC_CACHE_DIR from the process environment.\nEvery repository appears in the generic repository list table. generic repository init can initialize a selected available repository even when no backup references it; use --all to initialize every available repository. A job entry is required before using that repository with job run or generic restic run.",
+    "objectID": "generic.html#create-a-snapshot",
+    "href": "generic.html#create-a-snapshot",
+    "title": "Repositories and Restic",
+    "section": "Create a snapshot",
+    "text": "Create a snapshot\nConfigure the local source paths once, then select the backup by its ID:\njobs:\n  - job-id: documents\n    type: files\n    restic-repository-ids:\n      - personal-b2\n      - personal-local\n    source:\n      paths:\n        - ~/Documents\n        - ~/Desktop\nuv run restic-backups job run documents\nThe TUI preselects a sole available repository. When several are available, none start selected; use Space to select one or more, then Enter to run. From a non-interactive shell, repeat --repository explicitly:\nuv run restic-backups job run documents \\\n  --repository personal-b2 \\\n  --repository personal-local\nThe command expands ~, runs restic backup independently for each selected repository, and applies the job ID as the restic tag unless tag is explicitly configured. Every destination gets its own snapshot while restic uploads only new or changed file data already absent from that repository.",
     "crumbs": [
-      "Setup",
-      "Configuration"
+      "Commands",
+      "Repositories and Restic"
     ]
   },
   {
-    "objectID": "configuration.html#jobs",
-    "href": "configuration.html#jobs",
-    "title": "Configuration",
-    "section": "jobs",
-    "text": "jobs\njobs defines every backup shown by job list and the Jobs TUI. Each job has a type, a type-specific source, and one or more destinations under restic-repository-ids. Every destination must match a restic-repositories.id value.\njobs:\n  - job-id: documents\n    type: files\n    description: Back up local documents.\n    restic-repository-ids:\n      - personal-b2\n      - personal-local\n    source:\n      paths:\n        - ~/Documents\n        - ~/Desktop\n    # Optional; defaults to the job ID.\n    # tag: documents\njob-id is the stable name used to select the job in commands and menus. For a files job, source.paths is the non-empty list passed to restic backup; ~ is expanded to the current user’s home directory. Relative paths remain relative to the directory where the command is run.\nWhen a job has one available repository, it starts selected in the TUI. When it has several, all start deselected and one or more must be selected with Space. Repositories on disabled storage remain visible with a storage disabled label but cannot be selected. Uninitialized repositories behave the same way with a not initialized label until they are initialized. Non-interactive commands must repeat --repository for every destination. Each repository remains independent and receives its own restic snapshot.\ntag is optional restic metadata applied automatically to every snapshot created through that job. It defaults to job-id, so it normally does not need to be configured. Restic generates a unique snapshot ID after each successful backup; a snapshot ID is not a configuration value.\nRun the configured backup with:\nuv run restic-backups job run documents\nRestic scans the configured paths and creates a new snapshot. It stores only new or changed file data, while the snapshot still represents the complete state of those paths at that time.\nSeveral backups may share a restic repository. Their tags distinguish their snapshots inside it.\nThe supported types are files, github-repository, github-owner, and voice-memos. They all use the same job list, destination picker, run command, status table, snapshot tools, and audit result. The source mapping is the only type-specific part. See Jobs for all forms.\n\nVoice Memos credentials\nSpeaker diarization uses a Hugging Face model token. Keep this job-specific credential with the external source that consumes it:\njobs:\n  - job-id: voice-memos\n    type: voice-memos\n    restic-repository-ids:\n      - personal-b2\n    source:\n      authentication:\n        hugging-face:\n          token: CHANGE_ME\nEncrypt the token value with SOPS; the recommended .sops.yaml rule on the SOPS page includes this field. Alternatively, use {env: HF_TOKEN} or {file: /var/run/secrets/hugging-face/token}. Omit authentication to keep using HF_TOKEN or HUGGINGFACE_TOKEN directly from the process environment. The credential is resolved only by diarize and diarize-parallel; ordinary backups and transcription do not require it.\nCredentials remain attached to what owns them: S3 credentials belong to storage, Restic passwords belong to restic-repositories, and external job-source credentials belong to jobs[].source.authentication. A global credential registry is deliberately unnecessary.\n\n\nGitHub jobs\nA GitHub repository job uses a GitHub source mapping:\njobs:\n  - job-id: example-github-repository\n    type: github-repository\n    description: Back up Git history and selected GitHub data.\n    restic-repository-ids:\n      - personal-b2\n      - personal-local\n    source:\n      repository-urls:\n        - git@github.com:example/example-repository.git\n        - git@github.com:example/another-repository.git\n      authentication:\n        api:\n          token:\n            env: GITHUB_MIGRATION_TOKEN\n      components:\n        git: true\n        lfs: false\n        wiki: false\n        metadata: true\n        release-assets: true\n      migration-timeout-seconds: 3600\nAll component flags are required and at least one must be enabled. lfs requires git. On a laptop, omit authentication to use gh auth login and the normal Git/SSH configuration. Configure explicit Git or API credential sources only when those local credentials are unavailable, such as in a container or Kubernetes CronJob. Secret sources may be SOPS-encrypted strings or contain exactly one env or file key. repository-urls must be a non-empty list identifying distinct GitHub repositories. See GitHub Authentication for SSH, HTTPS, API tokens, and migration permissions; Run GitHub Backups for commands and workspace layout; and Restore GitHub Backups for recovery.\nTo discover every repository owned by one organization or user on each run, use type: github-owner and replace repository-urls with:\nsource:\n  owner-url: https://github.com/example\n  clone-protocol: ssh\n  components:\n    git: true\n    lfs: false\n    wiki: false\n    metadata: false\n    release-assets: false\n  migration-timeout-seconds: 3600\nclone-protocol defaults to ssh. Owner discovery uses the current gh auth login credentials when authentication.api.token is omitted; an unattended environment can supply that token through an env or file secret source. Owner-job dry runs contact GitHub read-only to report the repositories they would process, but never run Git or contact restic.",
+    "objectID": "generic.html#list-snapshots",
+    "href": "generic.html#list-snapshots",
+    "title": "Repositories and Restic",
+    "section": "List snapshots",
+    "text": "List snapshots\nList snapshots with the configured backup tag:\nuv run restic-backups generic snapshot list documents\nThe table shows each snapshot’s short restic ID, timestamp, host, paths, and tags.",
     "crumbs": [
-      "Setup",
-      "Configuration"
+      "Commands",
+      "Repositories and Restic"
     ]
   },
   {
-    "objectID": "configuration.html#optional-archive-policy",
-    "href": "configuration.html#optional-archive-policy",
-    "title": "Configuration",
-    "section": "Optional archive policy",
-    "text": "Optional archive policy\nRestic repositories on AWS S3 storage may add an archive policy. storage-class controls how new objects are stored, and restore defines retrieval behavior for cold storage:\nstorage:\n  - id: aws-s3\n    type: s3\n    endpoint: https://s3.us-east-1.amazonaws.com\n    region: us-east-1\n    credentials:\n      access-key-id: \"...\"\n      secret-access-key: \"...\"\n\nrestic-repositories:\n  - id: aws-archive\n    description: AWS S3 restic repository.\n    storage-id: aws-s3\n    enabled: false\n    bucket: example-bucket\n    key_prefix: backups\n    password: \"...\"\n    archive:\n      storage-class: GLACIER_IR\n      restore: null\nOmit archive to use the storage provider’s default class.\n\nS3 Glacier Instant Retrieval (GLACIER_IR)\nS3 Glacier Instant Retrieval is for rarely accessed data that must remain readable within milliseconds. Restic can access it normally, so it must not define a restore policy:\narchive:\n  storage-class: GLACIER_IR\n  restore: null\n\n90-day minimum: Each uploaded object is billed for at least 90 days. If restic deletes or replaces it after 30 days, AWS still charges the remaining 60 days.\n128 KB minimum: A 10 KB object is billed as 128 KB. This matters when a repository contains many small objects.\nRetrieval charges: Data is available immediately, but AWS charges when restic reads it, in addition to request and possible internet-transfer fees.\n\n\n\nS3 Glacier Flexible Retrieval (GLACIER)\nS3 Glacier Flexible Retrieval is for backups read roughly once or twice per year. Objects require an archive restore before restic can read them. Expedited retrieval usually takes 1–5 minutes, Standard takes 3–5 hours, and Bulk takes 5–12 hours. Objects have a 90-day minimum storage duration and 40 KB of billable metadata overhead each.\nConfigure the retrieval tier, the number of days to retain the temporary restored copy, and the maximum wait time:\narchive:\n  storage-class: GLACIER\n  restore:\n    tier: Bulk\n    days: 7\n    timeout: 24h\ntier accepts Standard, Bulk, or Expedited.\n\n\nS3 Glacier Deep Archive (DEEP_ARCHIVE)\nS3 Glacier Deep Archive is the lowest-cost option for data read less than once per year. It has a 180-day minimum storage duration and 40 KB of billable metadata overhead per object. Standard retrieval typically completes within 12 hours; Bulk can take up to 48 hours.\narchive:\n  storage-class: DEEP_ARCHIVE\n  restore:\n    tier: Bulk\n    days: 7\n    timeout: 48h\ntier accepts Standard or Bulk.\nFlexible Retrieval and Deep Archive commands that read repository data require an acknowledgement:\nALLOW_ARCHIVE_RETRIEVAL=1 uv run restic-backups generic restic run \\\n  --backup &lt;job-id&gt; restore latest --target &lt;dir&gt;\nChanging a storage class affects new objects only. Use a new key_prefix rather than mixing storage policies in one repository.",
+    "objectID": "generic.html#forget-one-snapshot",
+    "href": "generic.html#forget-one-snapshot",
+    "title": "Repositories and Restic",
+    "section": "Forget one snapshot",
+    "text": "Forget one snapshot\nuv run restic-backups generic snapshot forget\nForgetting is interactive-only. Select a configured backup, select one snapshot with its configured restic tag, and confirm. The CLI runs restic forget --prune, so the snapshot and data no longer referenced by any other snapshot are permanently removed. The configured backup and repository remain available.\nWhen several configured backups share a repository, their restic tags keep their snapshots distinct in the picker.",
     "crumbs": [
-      "Setup",
-      "Configuration"
+      "Commands",
+      "Repositories and Restic"
     ]
   },
   {
-    "objectID": "configuration.html#validation-rules",
-    "href": "configuration.html#validation-rules",
-    "title": "Configuration",
-    "section": "Validation rules",
-    "text": "Validation rules\ncheck-config also rejects duplicate IDs, unknown storage or repository references, unsupported storage types, missing S3 fields, unsafe local paths, empty or invalid paths, unsafe GitHub URLs, invalid GitHub component or credential combinations, and invalid Glacier retrieval tiers or durations.",
+    "objectID": "generic.html#permanently-destroy-a-repository",
+    "href": "generic.html#permanently-destroy-a-repository",
+    "title": "Repositories and Restic",
+    "section": "Permanently destroy a repository",
+    "text": "Permanently destroy a repository\nuv run restic-backups generic repository destroy\nDestruction is interactive-only. The CLI shows the full target, asks for a yes/no confirmation, then requires the exact repository ID. For S3 it deletes every object, object version, and delete marker below the configured bucket and key_prefix; it does not delete the bucket. For local storage it removes the configured repository directory but not the storage root. It never changes the YAML configuration.\nS3 credentials need permission to list and delete objects and versions. An empty key_prefix is always rejected to prevent accidental bucket deletion.\n\nRepository deletion is irreversible. Snapshots, indexes, repository keys, and encrypted data are all erased. The configured restic password cannot recover them.",
     "crumbs": [
-      "Setup",
-      "Configuration"
+      "Commands",
+      "Repositories and Restic"
     ]
   },
   {
-    "objectID": "cli.html",
-    "href": "cli.html",
-    "title": "CLI",
+    "objectID": "generic.html#common-operations",
+    "href": "generic.html#common-operations",
+    "title": "Repositories and Restic",
+    "section": "Common operations",
+    "text": "Common operations\n# Inspect and check the repository\nuv run restic-backups generic snapshot list documents\nuv run restic-backups generic restic run --backup documents check\nuv run restic-backups generic restic run --backup documents list snapshots\n\n# Restore a snapshot\nuv run restic-backups generic restic run --backup documents \\\n  restore &lt;snapshot-id&gt; --target /tmp/documents-restore\nArguments after the backup selection are passed to restic unchanged. The CLI exports the selected repository details, password, and any S3 credentials only to the child process and does not print them. For the backup command, it also adds the configured restic tag automatically; additional --tag arguments remain supported.",
+    "crumbs": [
+      "Commands",
+      "Repositories and Restic"
+    ]
+  },
+  {
+    "objectID": "generic.html#cold-s3-storage",
+    "href": "generic.html#cold-s3-storage",
+    "title": "Repositories and Restic",
+    "section": "Cold S3 storage",
+    "text": "Cold S3 storage\nGLACIER_IR supports immediate access. GLACIER and DEEP_ARCHIVE permit uploads, but retrieval-related commands require the configured restore policy and an explicit acknowledgement:\nALLOW_ARCHIVE_RETRIEVAL=1 uv run restic-backups generic restic run \\\n  --backup archive restore latest --target /tmp/archive-restore\nOther restic commands are rejected for cold repositories when the CLI cannot determine that they are safe. See Configuration for the archive policy fields.",
+    "crumbs": [
+      "Commands",
+      "Repositories and Restic"
+    ]
+  },
+  {
+    "objectID": "voice-memos.html",
+    "href": "voice-memos.html",
+    "title": "Voice Memos Backups",
     "section": "",
-    "text": "Run the installed command through uv:\nIn an interactive terminal, running without a command opens a described arrow-key menu for Jobs, Repositories, and configuration validation. Choose a job before choosing run, status, snapshots, advanced restic, or its type-specific tools. Explicit subcommands remain available for scripts and scheduled jobs.\nEvery menu level includes Help and Back. Help shows the commands and flags for the current level, then returns to the same menu; it does not load the configuration or contact remote storage.\nPress Escape to return to the previous menu. Press Ctrl+C at any prompt to exit the TUI cleanly.\nShow command-line help instead:\nCommands that use a repository require a configuration file. Pass the global options before the command:\nThe equivalent environment variables are RESTIC_BACKUPS_CONFIG and RESTIC_BACKUPS_SOPS=1. See Configuration for setup.\nCommands use standard Python stderr logging with local ISO 8601 timestamps, levels, and logger names. Add --verbose before the command, or set RESTIC_BACKUPS_VERBOSE=1, to include command-level details without printing credentials or repository passwords:\nUser-facing Restic stdout and stderr use the same logger, so repository output also carries timestamps and levels. Machine-readable internal calls remain quiet unless they fail. See Logging configuration for the complete behavior and example output.",
+    "text": "The voice-memos job type backs up the macOS recording store and produces private JSON transcripts, summaries, tags, indexes, and speaker diarization. There is no separate Voice Memos Makefile.\nAn empty source uses the standard recordings directory and managed summaries. Use source.recordings-dir or source.summaries-dir to override either path.\nRun without a Voice Memos subcommand to open a described arrow-key menu of all user-facing operations:\nAfter selecting a command, the menu shows its usage, accepts optional arguments, prints the complete copyable command, and shows a final options checkbox. Press Enter to run, select Print only to stop after printing, or select Dry run when the command supports it. Escape moves back one level. Explicit subcommands remain available for scripts.\nWhen a Voice Memos job has several Restic destinations, the TUI asks which repository to inspect or restore before showing the final command. Batch jobs must pass it explicitly, for example:\nSet RESTIC_BACKUPS_CONFIG first; set RESTIC_BACKUPS_SOPS=1 too when the file is SOPS-encrypted. See Configuration.",
     "crumbs": [
-      "Setup",
-      "CLI"
+      "Commands",
+      "Voice Memos Backups"
     ]
   },
   {
-    "objectID": "cli.html#prometheus-metrics",
-    "href": "cli.html#prometheus-metrics",
-    "title": "CLI",
-    "section": "Prometheus metrics",
-    "text": "Prometheus metrics\nJobs can push their latest result to a Prometheus Pushgateway. Set its URL before running a job:\nexport RESTIC_BACKUPS_PROMETHEUS_PUSHGATEWAY_URL=http://pushgateway:9091\nuv run restic-backups job run photos\nMetrics are disabled when the environment variable is unset. See Prometheus configuration for metric names, labels, Pushgateway behavior, and a Prometheus scrape example.",
+    "objectID": "voice-memos.html#requirements",
+    "href": "voice-memos.html#requirements",
+    "title": "Voice Memos Backups",
+    "section": "Requirements",
+    "text": "Requirements\n\nGive the terminal Full Disk Access.\nOpen Voice Memos and wait for iCloud synchronization.\nRun LM Studio at http://localhost:1234/v1 when producing summaries.\nConfigure a Hugging Face token source for speaker diarization, or set HF_TOKEN directly.\n\nThe default recording source is:\n~/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings",
     "crumbs": [
-      "Setup",
-      "CLI"
+      "Commands",
+      "Voice Memos Backups"
     ]
   },
   {
-    "objectID": "cli.html#audit-log",
-    "href": "cli.html#audit-log",
-    "title": "CLI",
-    "section": "Audit log",
-    "text": "Audit log\nRepository-write auditing is enabled by default. restic-backups appends compact JSON objects to audit-log.json in the directory where it was started. Only operations that can initialize or change a Restic repository are audited, including backup, copy, forget, initialize, migrate, prune, recover, repair, rewrite, tag, unlock, key changes, and repository destruction. Read-only operations such as list, snapshots, status, stats, check, help, restore, GitHub discovery, and Git preparation are not recorded. Dry runs are not recorded.\nEach audited write has two linked records:\n\na started event containing an id, start-time, hostname, command, and its exact args;\na finished event containing started-id, end-time, and successful. Workflows may also add non-secret component and destination results under details.\n\nThe started-id links completion to the corresponding started event. A started event without a matching finished event indicates an interrupted process. The file is append-only: existing records are never rewritten. It is created with owner-only permissions (0600). Job writes include their selected destinations and result details. Restic write records contain the exact raw Restic arguments, including generated repository options. Direct repository destruction is recorded as a restic-backups command because it intentionally bypasses Restic. Credentials and repository passwords are passed through the environment rather than arguments. Values attached to password-, secret-, token-, credential-, and key-like arguments are replaced with [REDACTED].\nThe log can still reveal repository names and local paths. Keep it private and rotate or archive it according to your own retention policy. To turn auditing off explicitly:\nexport RESTIC_BACKUPS_AUDIT=0\nThe values false, no, and off are also accepted, case-insensitively.",
+    "objectID": "voice-memos.html#safe-routine",
+    "href": "voice-memos.html#safe-routine",
+    "title": "Voice Memos Backups",
+    "section": "Safe routine",
+    "text": "Safe routine\nuv run restic-backups voice-memos status\nuv run restic-backups job run memos\nuv run restic-backups voice-memos transcribe\nuv run restic-backups job run memos\nuv run restic-backups voice-memos check\nuv run restic-backups voice-memos restore latest --target /tmp/voice-memos-restore\nThe second backup captures newly generated summaries. Verify a restore before deleting recordings from any device; iCloud synchronization is not a backup.",
     "crumbs": [
-      "Setup",
-      "CLI"
+      "Commands",
+      "Voice Memos Backups"
     ]
   },
   {
-    "objectID": "cli.html#root-commands",
-    "href": "cli.html#root-commands",
-    "title": "CLI",
-    "section": "Root commands",
-    "text": "Root commands\n\n\n\n\n\n\n\n\nCommand\nPurpose\nRepository access\n\n\n\n\ncheck-config\nLoad and validate configuration\nNo\n\n\njob ...\nList, run, and inspect every configured job type\nDepends on subcommand\n\n\ngeneric ...\nRun generic configured repository commands\nDepends on subcommand\n\n\nvoice-memos ...\nTranscription, inspection, and Voice Memos-specific tools\nDepends on subcommand\n\n\n\nUse Generic Backups for restic passthrough, repository initialization, restores, and managed data directories. Use GitHub Repositories for Git history and selected GitHub-hosted data. Use Voice Memos Backups for the macOS-specific workflow.\nRun subcommand help without loading a configuration:\nuv run restic-backups job --help\nuv run restic-backups generic --help\nuv run restic-backups voice-memos --help",
+    "objectID": "voice-memos.html#commands",
+    "href": "voice-memos.html#commands",
+    "title": "Voice Memos Backups",
+    "section": "Commands",
+    "text": "Commands\n\n\n\n\n\n\n\nCommand\nPurpose\n\n\n\n\nsnapshots\nList repository snapshots\n\n\ncheck\nVerify repository structure and metadata\n\n\nstats\nShow latest tagged snapshot size and file count\n\n\nfiles [SNAPSHOT]\nList files in a snapshot\n\n\nrestore [SNAPSHOT] --target DIR\nRestore a snapshot\n\n\nget UUID [--restore]\nResolve a summary to its recording and reveal it\n\n\ntranscribe\nIncrementally transcribe and summarise\n\n\nstatus\nCount processed, pending, stale, and errored memos\n\n\ndiarize\nAdd speakers to existing transcript segments\n\n\ndiarize-parallel\nSplit pending diarization across worker processes\n\n\ndashboard [LOG_DIR]\nWatch parallel worker progress\n\n\ndiarize-status\nCount transcripts with and without speakers\n\n\nmigrate-layout\nMove flat JSON records into monthly directories\n\n\nprune-index\nRemove index entries whose JSON is missing\n\n\nrebuild-index\nRebuild the index from JSON records on disk\n\n\npeek\nInspect the Voice Memos database schema\n\n\n\nRun uv run restic-backups voice-memos COMMAND --help for exact options.",
     "crumbs": [
-      "Setup",
-      "CLI"
+      "Commands",
+      "Voice Memos Backups"
+    ]
+  },
+  {
+    "objectID": "voice-memos.html#transcription-variants",
+    "href": "voice-memos.html#transcription-variants",
+    "title": "Voice Memos Backups",
+    "section": "Transcription variants",
+    "text": "Transcription variants\n# Incremental transcription and summaries\nuv run restic-backups voice-memos transcribe\n\n# Reprocess all memos or selected UUIDs\nuv run restic-backups voice-memos transcribe --all\nuv run restic-backups voice-memos transcribe --uuids ABC-123,DEF-456\n\n# Reuse transcripts for new summaries, or omit summaries entirely\nuv run restic-backups voice-memos transcribe --summary-only --all\nuv run restic-backups voice-memos transcribe --no-summary\n\n# Force retranscription\nuv run restic-backups voice-memos transcribe --all --no-summary --force\nThe available engines are whisper-mlx and whisper-mlx-turbo.",
+    "crumbs": [
+      "Commands",
+      "Voice Memos Backups"
+    ]
+  },
+  {
+    "objectID": "voice-memos.html#parallel-diarization",
+    "href": "voice-memos.html#parallel-diarization",
+    "title": "Voice Memos Backups",
+    "section": "Parallel diarization",
+    "text": "Parallel diarization\nexport HF_TOKEN=hf_...\nuv run restic-backups voice-memos diarize-parallel --workers 3 --dashboard\nTo keep the credential in a SOPS-encrypted job definition, configure it as an inline token:\nsource:\n  authentication:\n    hugging-face:\n      token: CHANGE_ME\nUse SOPS to set and encrypt that value. {env: HF_TOKEN} and {file: /var/run/secrets/hugging-face/token} remain available for containers and Kubernetes workloads. This credential is used only by diarize and diarize-parallel.\nWorkers write logs beneath a temporary diarize-chunks-* directory. Use --detach to leave them running without the dashboard, then attach with:\nuv run restic-backups voice-memos dashboard",
+    "crumbs": [
+      "Commands",
+      "Voice Memos Backups"
+    ]
+  },
+  {
+    "objectID": "voice-memos.html#generated-data",
+    "href": "voice-memos.html#generated-data",
+    "title": "Voice Memos Backups",
+    "section": "Generated data",
+    "text": "Generated data\nThe CLI derives the summary directory from the selected voice-memos job. All generated JSON and indexes remain beneath that ignored private directory.",
+    "crumbs": [
+      "Commands",
+      "Voice Memos Backups"
+    ]
+  },
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Restic Backups",
+    "section": "",
+    "text": "Restic Backups is a YAML configuration and CLI layer for multiple restic repositories, with optional SOPS decryption. It supports S3-compatible services, mounted local storage, multiple repositories and backup jobs, managed private metadata directories, and a complete macOS Voice Memos workflow. It can also maintain and snapshot complete GitHub repository mirrors and selected GitHub-hosted data, either from an explicit URL list or by discovering every repository owned by an organization or user.",
+    "crumbs": [
+      "Restic Backups"
+    ]
+  },
+  {
+    "objectID": "index.html#start-here",
+    "href": "index.html#start-here",
+    "title": "Restic Backups",
+    "section": "Start here",
+    "text": "Start here\n\nQuick Start creates, validates, and restores a first backup.\nConfiguration describes storage, restic repositories, jobs, and Glacier policy.\nJobs describes the shared model and commands for every job type.\nGeneric Backups covers standard restic operations for any local files or directories.\nGitHub Backups introduces explicit repository lists, organization or user discovery, and optional components.\nGitHub Authentication covers laptops, containers, SSH, HTTPS, API tokens, and Kubernetes.\nRun GitHub Backups covers execution and inspection; Restore GitHub Backups covers bare mirrors and working clones.\nVoice Memos Backups covers backup, transcription, recovery, and diarization on macOS.",
+    "crumbs": [
+      "Restic Backups"
+    ]
+  },
+  {
+    "objectID": "index.html#architecture",
+    "href": "index.html#architecture",
+    "title": "Restic Backups",
+    "section": "Architecture",
+    "text": "Architecture\nrestic_backups/\n  cli.py                 root command wiring and global options\n  config.py              YAML loading and validation\n  jobs/\n    cli.py               unified job commands and job-first TUI\n    workflow.py          type dispatch and common snapshot execution\n  generic/\n    cli.py               generic restic command definitions\n    local.py             local repository destruction\n    sops.py              SOPS decryption\n    repository.py        repository resolution and managed paths\n    restic.py            restic execution and archive policy\n    s3.py                permanent repository destruction\n  github_repository/\n    cli.py               GitHub repository commands and TUI\n    workflow.py          Git, GitHub export, and snapshot updates\n  voice_memos/\n    cli.py               Voice Memos command definitions\n    pipeline.py          transcription and diarization processing\n    workflow.py          backup, restore, and recording lookup\n    parallel.py          worker process orchestration\n    dashboard.py         live Textual dashboard\nThe root TUI and job command route every configured type through the common job dispatcher. Type-specific modules prepare source data; generic restic modules resolve destinations and execute restic.",
+    "crumbs": [
+      "Restic Backups"
+    ]
+  },
+  {
+    "objectID": "index.html#private-data-boundary",
+    "href": "index.html#private-data-boundary",
+    "title": "Restic Backups",
+    "section": "Private data boundary",
+    "text": "Private data boundary\nManaged artifacts use:\ndata/&lt;storage-id&gt;/&lt;repository-path&gt;/&lt;job-id&gt;/\nThis path is relative to the selected configuration file. It does not constrain backup sources; commands may pass absolute source paths outside the repository. Everything below data/ is ignored.\nGitHub repository jobs use data/github-repositories/&lt;job-id&gt;/ because their managed source workspace is shared by every selected restic destination.\n\n\n\n\n\n\nWarning\n\n\n\nCommit config.sops.yaml only while encrypted. Never commit credentials, recordings, transcripts, summaries, caches, restores, or restic data.",
+    "crumbs": [
+      "Restic Backups"
+    ]
+  },
+  {
+    "objectID": "quick-start.html",
+    "href": "quick-start.html",
+    "title": "Quick Start",
+    "section": "",
+    "text": "This guide creates one generic S3-compatible backup. A mounted local disk uses the same workflow; see Configuration.",
+    "crumbs": [
+      "Quick Start"
+    ]
+  },
+  {
+    "objectID": "quick-start.html#install",
+    "href": "quick-start.html#install",
+    "title": "Quick Start",
+    "section": "1. Install",
+    "text": "1. Install\nmake install-deps\nmake install\nmake install-deps installs the required Homebrew tools. make install creates the uv environment.",
+    "crumbs": [
+      "Quick Start"
+    ]
+  },
+  {
+    "objectID": "quick-start.html#configure-a-repository",
+    "href": "quick-start.html#configure-a-repository",
+    "title": "Quick Start",
+    "section": "2. Configure a repository",
+    "text": "2. Configure a repository\nCopy the commented template:\ncp config.template.yaml config.yaml\nEdit its first storage, restic repository, and job entries:\n\nreplace every CHANGE_ME used by the available repository;\nconfigure either S3 storage and credentials or an absolute local storage path;\nconfigure the repository bucket and key_prefix for S3, or relative path for local storage;\ngive the backup job a useful job-id such as documents;\nuse type: files and list local files or directories under source.paths;\nomit tag unless it should differ from the job ID;\nlist one or more available repository IDs under restic-repository-ids;\ndelete unused example entries if desired.\n\nKeep the repository password safe: restic cannot decrypt snapshots without it.\nSet the config path once for the shell and validate it:\nexport RESTIC_BACKUPS_CONFIG=\"$PWD/config.yaml\"\nuv run restic-backups check-config\nuv run restic-backups generic repository list\nuv run restic-backups job list\nThe list output separates Repositories from Jobs. Every configured restic repository appears in the repository table, even before a configured backup references it.",
+    "crumbs": [
+      "Quick Start"
+    ]
+  },
+  {
+    "objectID": "quick-start.html#initialize-and-back-up",
+    "href": "quick-start.html#initialize-and-back-up",
+    "title": "Quick Start",
+    "section": "3. Initialize and back up",
+    "text": "3. Initialize and back up\nInitialize a new repository once:\nuv run restic-backups generic repository init personal-b2\nThen create a snapshot from the paths configured for documents:\nuv run restic-backups job run documents\nuv run restic-backups generic snapshot list documents\nRunning generic repository init again is safe: an existing repository is detected and skipped. Omit the repository ID to choose interactively, or pass --all to initialize every available repository. job run preselects a sole available destination; when several are available, use Space to choose one or more. Disabled storage and its repositories remain visible but unselectable. The job’s paths and default or configured tag are used for every selected repository.",
+    "crumbs": [
+      "Quick Start"
+    ]
+  },
+  {
+    "objectID": "quick-start.html#verify-a-restore",
+    "href": "quick-start.html#verify-a-restore",
+    "title": "Quick Start",
+    "section": "4. Verify a restore",
+    "text": "4. Verify a restore\nmkdir -p /tmp/restic-restore-check\nuv run restic-backups generic restic run --backup documents \\\n  restore latest --target /tmp/restic-restore-check\nInspect the restored files before relying on the backup. Continue with Generic Backups for repository commands or GitHub Backups for explicit repositories or an entire GitHub organization or user, or Voice Memos Backups for the macOS workflow.\n\n\n\n\n\n\nWarning\n\n\n\nDo not commit config.yaml, credentials, repository passwords, or restored data. Use SOPS before committing a config.",
+    "crumbs": [
+      "Quick Start"
     ]
   },
   {
@@ -184,6 +329,175 @@
     "crumbs": [
       "Setup",
       "Storage Cost Comparison"
+    ]
+  },
+  {
+    "objectID": "sops.html",
+    "href": "sops.html",
+    "title": "SOPS",
+    "section": "",
+    "text": "SOPS encrypts secrets in the YAML configuration while leaving the file safe to store in Git. restic-backups asks SOPS to decrypt the file in memory and parses the result; it does not create a decrypted copy.",
+    "crumbs": [
+      "Setup",
+      "SOPS"
+    ]
+  },
+  {
+    "objectID": "sops.html#install-sops-and-age",
+    "href": "sops.html#install-sops-and-age",
+    "title": "SOPS",
+    "section": "Install SOPS and age",
+    "text": "Install SOPS and age\nmake install-deps installs SOPS. Install age when age-keygen is not already available:\nbrew install age\nGenerate an age identity outside the repository:\nmkdir -p \"$HOME/.config/sops/age\"\nage-keygen -o \"$HOME/.config/sops/age/keys.txt\"\nage-keygen -y \"$HOME/.config/sops/age/keys.txt\"\nThe final command prints the public age1... recipient. It is safe to put that recipient in .sops.yaml. Never commit the private AGE-SECRET-KEY-1... identity or the identity file.",
+    "crumbs": [
+      "Setup",
+      "SOPS"
+    ]
+  },
+  {
+    "objectID": "sops.html#add-.sops.yaml",
+    "href": "sops.html#add-.sops.yaml",
+    "title": "SOPS",
+    "section": "Add .sops.yaml",
+    "text": "Add .sops.yaml\nThe SOPS configuration file must be named .sops.yaml, not .sops.yml. Put it in the repository root so SOPS finds it when commands run anywhere below that directory.\nThis template encrypts only the credential fields and restic repository passwords used by restic-backups:\ncreation_rules:\n  - path_regex: config\\.sops\\.yaml$\n    age: age1REPLACE_WITH_YOUR_PUBLIC_RECIPIENT\n    encrypted_regex: '^(access-key-id|secret-access-key|password|token)$'\n    mac_only_encrypted: true\nStorage and repository IDs, descriptions, endpoints, paths, and other operational settings remain readable. SOPS encrypts matching leaf values—including inline job authentication tokens—anywhere in the YAML tree. mac_only_encrypted: true allows those readable values to be edited directly without invalidating the SOPS message authentication code (MAC).\n\n\n\n\n\n\nWarning\n\n\n\nWith mac_only_encrypted: true, SOPS authenticates encrypted values but no longer detects changes to plaintext IDs, endpoints, paths, descriptions, or job mappings. Review those changes through Git. Omit this setting when SOPS should protect the integrity of every value, accepting that all edits must then go through SOPS.\n\n\nSOPS also encrypts comments, so use the configuration’s description fields for readable notes.\nTo encrypt every value instead, omit encrypted_regex:\ncreation_rules:\n  - path_regex: config\\.sops\\.yaml$\n    age: age1REPLACE_WITH_YOUR_PUBLIC_RECIPIENT\nThe public recipient can instead come from SOPS_AGE_RECIPIENTS. When that variable is always set for encryption, omit age from the creation rule:\ncreation_rules:\n  - path_regex: config\\.sops\\.yaml$\n    encrypted_regex: '^(access-key-id|secret-access-key|password|token)$'\n    mac_only_encrypted: true\nSee the official SOPS configuration format for rule matching and other key providers.",
+    "crumbs": [
+      "Setup",
+      "SOPS"
+    ]
+  },
+  {
+    "objectID": "sops.html#create-the-encrypted-config",
+    "href": "sops.html#create-the-encrypted-config",
+    "title": "SOPS",
+    "section": "Create the encrypted config",
+    "text": "Create the encrypted config\nUse config.sops.yaml as the conventional name. The CLI accepts another name, but it must match path_regex and be passed through --config or RESTIC_BACKUPS_CONFIG.\nCopy the template, then edit it through SOPS so secrets are encrypted when the editor closes:\ncp config.template.yaml config.sops.yaml\nsops config.sops.yaml\nConfirm the file is encrypted and validate it without contacting remote storage:\nsops filestatus config.sops.yaml\nuv run restic-backups --config config.sops.yaml --sops check-config\nCommit .sops.yaml and the encrypted config.sops.yaml. Do not commit a plain config.yaml, the age identity, or decrypted command output.",
+    "crumbs": [
+      "Setup",
+      "SOPS"
+    ]
+  },
+  {
+    "objectID": "sops.html#environment-variables",
+    "href": "sops.html#environment-variables",
+    "title": "SOPS",
+    "section": "Environment variables",
+    "text": "Environment variables\nThese variables avoid repeating the global CLI options:\n\n\n\n\n\n\n\n\nVariable\nPurpose\nSensitive\n\n\n\n\nRESTIC_BACKUPS_CONFIG\nPath to the encrypted application config\nNo\n\n\nRESTIC_BACKUPS_SOPS=1\nTell restic-backups to decrypt through SOPS\nNo\n\n\nSOPS_AGE_KEY_FILE\nPath to a file containing private age identities\nYes: protect the file\n\n\nSOPS_AGE_KEY\nPrivate age identities supplied directly by a secret manager\nYes\n\n\nSOPS_AGE_KEY_CMD\nCommand that prints private age identities\nDepends on the command\n\n\nSOPS_AGE_RECIPIENTS\nPublic recipients used when encrypting new files\nNo\n\n\nSOPS_CONFIG\nNon-default path to .sops.yaml\nNo\n\n\n\nNormally, set the identity file and the two restic-backups variables:\nexport SOPS_AGE_KEY_FILE=\"$HOME/.config/sops/age/keys.txt\"\nexport RESTIC_BACKUPS_CONFIG=\"$PWD/config.sops.yaml\"\nexport RESTIC_BACKUPS_SOPS=1\n\nuv run restic-backups check-config\nuv run restic-backups generic repository list\nSOPS_AGE_KEY_FILE, SOPS_AGE_KEY, and SOPS_AGE_KEY_CMD are alternatives; set only the one appropriate for the environment. If the identity is stored in SOPS’s operating-system default age location, none of them is required.",
+    "crumbs": [
+      "Setup",
+      "SOPS"
+    ]
+  },
+  {
+    "objectID": "sops.html#edit-and-rotate",
+    "href": "sops.html#edit-and-rotate",
+    "title": "SOPS",
+    "section": "Edit and rotate",
+    "text": "Edit and rotate\nWith mac_only_encrypted: true, ordinary text editors may change plaintext leaf values directly:\n$EDITOR config.sops.yaml\nuv run restic-backups check-config\nDo not replace an ENC[...] value manually. Use SOPS when changing a password, access key, or secret key, and for structural edits that add, remove, reorder, or rename branches containing encrypted values:\nsops edit config.sops.yaml\nFor a single value, sops set avoids opening the complete decrypted document:\nsops set config.sops.yaml \\\n  '[\"storage\"][0][\"description\"]' '\"Off-site object storage\"'\nThe encrypted file already records its public recipients. When recipients in .sops.yaml change, synchronize them with:\nsops updatekeys config.sops.yaml\nAdding or changing encrypted_regex or mac_only_encrypted in .sops.yaml does not alter an existing encrypted document. Decrypt and re-encrypt it once so the new rule is stored in the file. Keep plaintext in the pipe and replace the original only after encryption succeeds:\numask 077\nsops decrypt config.sops.yaml |\n  sops encrypt --filename-override config.sops.yaml \\\n    --input-type yaml --output-type yaml /dev/stdin &gt; config.sops.yaml.new\nmv config.sops.yaml.new config.sops.yaml\nValidate again after every key or rule change:\nuv run restic-backups check-config",
+    "crumbs": [
+      "Setup",
+      "SOPS"
+    ]
+  },
+  {
+    "objectID": "github-restore.html",
+    "href": "github-restore.html",
+    "title": "Restore GitHub Backups",
+    "section": "",
+    "text": "The restore workflow selects a GitHub job, one of its Restic destinations, a snapshot, and a repository contained in that snapshot. It restores only that repository, not every repository in an organization job.\nFrom the TUI, choose Jobs, Select job, the GitHub job, then Restore repository. Snapshots and contained repositories are presented as arrow-key selections.\nThe destination must be absent or an empty directory. Restic verifies every restored file before the command succeeds.",
+    "crumbs": [
+      "Commands",
+      "GitHub Backups",
+      "Restore GitHub Backups"
+    ]
+  },
+  {
+    "objectID": "github-restore.html#bare-repository",
+    "href": "github-restore.html#bare-repository",
+    "title": "Restore GitHub Backups",
+    "section": "Bare repository",
+    "text": "Bare repository\nChoose Bare repository to recover the mirror exactly as it was backed up. It contains complete Git objects, branches, tags, other remote refs, and backed up LFS objects, but no checked-out source files:\nuv run restic-backups job restore example-organization \\\n  --repository personal-local \\\n  --snapshot b3ec67e1 \\\n  --github-repository example/example-repository \\\n  --mode bare \\\n  --target /tmp/example-repository.git\nValidate it independently with:\ngit --git-dir=/tmp/example-repository.git fsck --full",
+    "crumbs": [
+      "Commands",
+      "GitHub Backups",
+      "Restore GitHub Backups"
+    ]
+  },
+  {
+    "objectID": "github-restore.html#working-clone",
+    "href": "github-restore.html#working-clone",
+    "title": "Restore GitHub Backups",
+    "section": "Working clone",
+    "text": "Working clone\nChoose Clone for a normal working tree with visible source files:\nuv run restic-backups job restore example-organization \\\n  --repository personal-local \\\n  --snapshot b3ec67e1 \\\n  --github-repository example/example-repository \\\n  --mode clone \\\n  --target /tmp/example-repository\nThe tool first restores and verifies the bare mirror in a temporary directory, then clones it without contacting GitHub. It restores backed-up LFS objects into the clone and runs git lfs checkout when LFS data is present. The clone’s origin is reset to the original safe GitHub URL stored in the mirror rather than the temporary local path.",
+    "crumbs": [
+      "Commands",
+      "GitHub Backups",
+      "Restore GitHub Backups"
+    ]
+  },
+  {
+    "objectID": "github-restore.html#recover-to-github",
+    "href": "github-restore.html#recover-to-github",
+    "title": "Restore GitHub Backups",
+    "section": "Recover to GitHub",
+    "text": "Recover to GitHub\n\n\n\n\n\n\n\n\nComponent\nRecovery path\nLimitation\n\n\n\n\ngit\nPush the restored mirror to an empty repository\nGitHub-managed refs may be rejected; branches and tags can be pushed separately\n\n\nlfs\nRun git lfs push --all from the restored mirror\nAvailable only when LFS was enabled for the backup\n\n\nmetadata\nRetain the GitHub migration export for migration or manual recovery\nNo direct self-service import back into GitHub.com\n\n\n\nGitHub documents migration archives as exports for moving repositories from GitHub.com to GitHub Enterprise Server. Imports cannot be started through the public REST API. See the organization migration API and GitHub.com export guide.\nrestic-backups does not provide a metadata import command. Treat metadata as archival disaster-recovery material; recreating it through APIs may not preserve original IDs, timestamps, authorship, or every relationship.",
+    "crumbs": [
+      "Commands",
+      "GitHub Backups",
+      "Restore GitHub Backups"
+    ]
+  },
+  {
+    "objectID": "cli.html",
+    "href": "cli.html",
+    "title": "CLI",
+    "section": "",
+    "text": "Run the installed command through uv:\nIn an interactive terminal, running without a command opens a described arrow-key menu for Jobs, Repositories, and configuration validation. Choose a job before choosing run, status, snapshots, advanced restic, or its type-specific tools. Explicit subcommands remain available for scripts and scheduled jobs.\nEvery menu level includes Help and Back. Help shows the commands and flags for the current level, then returns to the same menu; it does not load the configuration or contact remote storage.\nPress Escape to return to the previous menu. Press Ctrl+C at any prompt to exit the TUI cleanly.\nShow command-line help instead:\nCommands that use a repository require a configuration file. Pass the global options before the command:\nThe equivalent environment variables are RESTIC_BACKUPS_CONFIG and RESTIC_BACKUPS_SOPS=1. See Configuration for setup.\nCommands use standard Python stderr logging with local ISO 8601 timestamps, levels, and logger names. Add --verbose before the command, or set RESTIC_BACKUPS_VERBOSE=1, to include command-level details without printing credentials or repository passwords:\nUser-facing Restic stdout and stderr use the same logger, so repository output also carries timestamps and levels. Machine-readable internal calls remain quiet unless they fail. See Logging configuration for the complete behavior and example output.",
+    "crumbs": [
+      "Setup",
+      "CLI"
+    ]
+  },
+  {
+    "objectID": "cli.html#repository-storage-usage",
+    "href": "cli.html#repository-storage-usage",
+    "title": "CLI",
+    "section": "Repository storage usage",
+    "text": "Repository storage usage\nCheck all enabled destinations or select one repository:\nuv run restic-backups generic repository usage\nuv run restic-backups generic repository usage personal-b2\nUsage counts file lengths on local storage and current object bytes under the repository prefix on S3-compatible storage. S3 listing works with archive storage classes without retrieving backup contents. Noncurrent versions, incomplete uploads, and provider billing overhead are outside these totals.\nEach job run logs the size before the run, the size after the run, and the signed difference for each selected destination. The difference can include concurrent activity on a shared destination. A normal backup preserves old snapshots. To reclaim bytes from expired snapshots, use the separate retention and prune operations.\nFile and Voice Memos dry runs use Restic’s estimate of compressed, encrypted data and add it to the measured baseline for the projected total. The projection can omit repository overhead such as the new index and snapshot files. GitHub dry runs report the baseline and mark the projection unavailable because they skip source preparation. An unavailable measurement is reported without changing the job result.",
+    "crumbs": [
+      "Setup",
+      "CLI"
+    ]
+  },
+  {
+    "objectID": "cli.html#prometheus-metrics",
+    "href": "cli.html#prometheus-metrics",
+    "title": "CLI",
+    "section": "Prometheus metrics",
+    "text": "Prometheus metrics\nJobs can push their latest result to a Prometheus Pushgateway. Set its URL before running a job:\nexport RESTIC_BACKUPS_PROMETHEUS_PUSHGATEWAY_URL=http://pushgateway:9091\nuv run restic-backups job run photos\nMetrics are disabled when the environment variable is unset. See Prometheus configuration for metric names, labels, Pushgateway behavior, and a Prometheus scrape example.",
+    "crumbs": [
+      "Setup",
+      "CLI"
+    ]
+  },
+  {
+    "objectID": "cli.html#audit-log",
+    "href": "cli.html#audit-log",
+    "title": "CLI",
+    "section": "Audit log",
+    "text": "Audit log\nRepository-write auditing is enabled by default. restic-backups appends compact JSON objects to audit-log.json in the directory where it was started. Only operations that can initialize or change a Restic repository are audited, including backup, copy, forget, initialize, migrate, prune, recover, repair, rewrite, tag, unlock, key changes, and repository destruction. Read-only operations such as list, snapshots, status, stats, check, help, restore, GitHub discovery, and Git preparation are not recorded. Dry runs are not recorded.\nEach audited write has two linked records:\n\na started event containing an id, start-time, hostname, command, and its exact args;\na finished event containing started-id, end-time, and successful. Workflows may also add non-secret component and destination results under details.\n\nThe started-id links completion to the corresponding started event. A started event without a matching finished event indicates an interrupted process. The file is append-only: existing records are never rewritten. It is created with owner-only permissions (0600). Job writes include their selected destinations and result details. Restic write records contain the exact raw Restic arguments, including generated repository options. Direct repository destruction is recorded as a restic-backups command because it intentionally bypasses Restic. Credentials and repository passwords are passed through the environment rather than arguments. Values attached to password-, secret-, token-, credential-, and key-like arguments are replaced with [REDACTED].\nThe log can still reveal repository names and local paths. Keep it private and rotate or archive it according to your own retention policy. To turn auditing off explicitly:\nexport RESTIC_BACKUPS_AUDIT=0\nThe values false, no, and off are also accepted, case-insensitively.",
+    "crumbs": [
+      "Setup",
+      "CLI"
+    ]
+  },
+  {
+    "objectID": "cli.html#root-commands",
+    "href": "cli.html#root-commands",
+    "title": "CLI",
+    "section": "Root commands",
+    "text": "Root commands\n\n\n\n\n\n\n\n\nCommand\nPurpose\nRepository access\n\n\n\n\ncheck-config\nLoad and validate configuration\nNo\n\n\njob ...\nList, run, and inspect every configured job type\nDepends on subcommand\n\n\ngeneric ...\nRun generic configured repository commands\nDepends on subcommand\n\n\nvoice-memos ...\nTranscription, inspection, and Voice Memos-specific tools\nDepends on subcommand\n\n\n\nUse Generic Backups for restic passthrough, repository initialization, restores, and managed data directories. Use GitHub Repositories for Git history and selected GitHub-hosted data. Use Voice Memos Backups for the macOS-specific workflow.\nRun subcommand help without loading a configuration:\nuv run restic-backups job --help\nuv run restic-backups generic --help\nuv run restic-backups voice-memos --help",
+    "crumbs": [
+      "Setup",
+      "CLI"
     ]
   },
   {
@@ -295,80 +609,151 @@
     ]
   },
   {
-    "objectID": "voice-memos.html",
-    "href": "voice-memos.html",
-    "title": "Voice Memos Backups",
+    "objectID": "configuration.html",
+    "href": "configuration.html",
+    "title": "Configuration",
     "section": "",
-    "text": "The voice-memos job type backs up the macOS recording store and produces private JSON transcripts, summaries, tags, indexes, and speaker diarization. There is no separate Voice Memos Makefile.\nAn empty source uses the standard recordings directory and managed summaries. Use source.recordings-dir or source.summaries-dir to override either path.\nRun without a Voice Memos subcommand to open a described arrow-key menu of all user-facing operations:\nAfter selecting a command, the menu shows its usage, accepts optional arguments, prints the complete copyable command, and shows a final options checkbox. Press Enter to run, select Print only to stop after printing, or select Dry run when the command supports it. Escape moves back one level. Explicit subcommands remain available for scripts.\nWhen a Voice Memos job has several Restic destinations, the TUI asks which repository to inspect or restore before showing the final command. Batch jobs must pass it explicitly, for example:\nSet RESTIC_BACKUPS_CONFIG first; set RESTIC_BACKUPS_SOPS=1 too when the file is SOPS-encrypted. See Configuration.",
+    "text": "Copy the template and replace its CHANGE_ME values:\nThere is no default configuration path. Pass --config before the command, or set it once for the current shell:\nTo use an encrypted configuration, encrypt it with SOPS and enable decryption with either --sops or RESTIC_BACKUPS_SOPS=1:\nSee SOPS for age key setup, selective encryption, .sops.yaml, environment variables, and safe editing.\nThe values of id fields are user-defined names. They only need to be unique within their section; references in other sections must match them exactly. Every item may also have an optional description for user notes. Descriptions do not affect backup behavior.",
     "crumbs": [
-      "Commands",
-      "Voice Memos Backups"
+      "Setup",
+      "Configuration"
     ]
   },
   {
-    "objectID": "voice-memos.html#requirements",
-    "href": "voice-memos.html#requirements",
-    "title": "Voice Memos Backups",
-    "section": "Requirements",
-    "text": "Requirements\n\nGive the terminal Full Disk Access.\nOpen Voice Memos and wait for iCloud synchronization.\nRun LM Studio at http://localhost:1234/v1 when producing summaries.\nConfigure a Hugging Face token source for speaker diarization, or set HF_TOKEN directly.\n\nThe default recording source is:\n~/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings",
+    "objectID": "configuration.html#logging",
+    "href": "configuration.html#logging",
+    "title": "Configuration",
+    "section": "Logging",
+    "text": "Logging\nrestic-backups uses the standard Python logging framework and writes logs to stderr. Each entry includes a local ISO 8601 timestamp, level, logger name, and message:\n2026-08-03T11:44:44+0900 INFO     restic_backups.github_repository.workflow: github-org-example: discovered 18 GitHub repositories\nThe default level for application loggers is INFO. Pass the global --verbose option before the subcommand, or set RESTIC_BACKUPS_VERBOSE=1, to include DEBUG entries such as the Restic command being executed:\nuv run restic-backups --verbose job run documents\n\nexport RESTIC_BACKUPS_VERBOSE=1\nuv run restic-backups job run documents\nUser-facing Restic stdout and stderr are routed through the same logger, so Restic output also receives timestamps and levels. Machine-readable internal calls remain quiet unless they fail. Credentials and repository passwords are not included in application log messages.",
     "crumbs": [
-      "Commands",
-      "Voice Memos Backups"
+      "Setup",
+      "Configuration"
     ]
   },
   {
-    "objectID": "voice-memos.html#safe-routine",
-    "href": "voice-memos.html#safe-routine",
-    "title": "Voice Memos Backups",
-    "section": "Safe routine",
-    "text": "Safe routine\nuv run restic-backups voice-memos status\nuv run restic-backups job run memos\nuv run restic-backups voice-memos transcribe\nuv run restic-backups job run memos\nuv run restic-backups voice-memos check\nuv run restic-backups voice-memos restore latest --target /tmp/voice-memos-restore\nThe second backup captures newly generated summaries. Verify a restore before deleting recordings from any device; iCloud synchronization is not a backup.",
+    "objectID": "configuration.html#prometheus",
+    "href": "configuration.html#prometheus",
+    "title": "Configuration",
+    "section": "Prometheus",
+    "text": "Prometheus\nJob metrics are disabled by default. To enable them, deploy a Prometheus Pushgateway and set its URL in the process that runs restic-backups:\nexport RESTIC_BACKUPS_PROMETHEUS_PUSHGATEWAY_URL=http://pushgateway:9091\nuv run restic-backups job run documents\nThis environment variable is sufficient; Prometheus settings do not belong in config.yaml or config.sops.yaml. Every completed job run pushes these gauges:\n\n\n\n\n\n\n\nMetric\nMeaning\n\n\n\n\nrestic_backups_job_last_run_timestamp_seconds\nCompletion time\n\n\nrestic_backups_job_last_run_duration_seconds\nRun duration\n\n\nrestic_backups_job_last_run_success\nOverall result (1 or 0)\n\n\nrestic_backups_job_repository_success\nResult for each destination (1 or 0)\n\n\n\nMetrics are grouped by hostname and job ID. They also carry job_type and dry_run labels; the repository result additionally carries repository_id. Each push replaces the previous values for the same hostname and job ID. A Pushgateway connection failure is logged after a five-second timeout and does not change the backup result.\nPrometheus must scrape the Pushgateway separately. For example:\nscrape_configs:\n  - job_name: pushgateway\n    honor_labels: true\n    static_configs:\n      - targets:\n          - pushgateway:9091",
     "crumbs": [
-      "Commands",
-      "Voice Memos Backups"
+      "Setup",
+      "Configuration"
     ]
   },
   {
-    "objectID": "voice-memos.html#commands",
-    "href": "voice-memos.html#commands",
-    "title": "Voice Memos Backups",
-    "section": "Commands",
-    "text": "Commands\n\n\n\n\n\n\n\nCommand\nPurpose\n\n\n\n\nsnapshots\nList repository snapshots\n\n\ncheck\nVerify repository structure and metadata\n\n\nstats\nShow latest tagged snapshot size and file count\n\n\nfiles [SNAPSHOT]\nList files in a snapshot\n\n\nrestore [SNAPSHOT] --target DIR\nRestore a snapshot\n\n\nget UUID [--restore]\nResolve a summary to its recording and reveal it\n\n\ntranscribe\nIncrementally transcribe and summarise\n\n\nstatus\nCount processed, pending, stale, and errored memos\n\n\ndiarize\nAdd speakers to existing transcript segments\n\n\ndiarize-parallel\nSplit pending diarization across worker processes\n\n\ndashboard [LOG_DIR]\nWatch parallel worker progress\n\n\ndiarize-status\nCount transcripts with and without speakers\n\n\nmigrate-layout\nMove flat JSON records into monthly directories\n\n\nprune-index\nRemove index entries whose JSON is missing\n\n\nrebuild-index\nRebuild the index from JSON records on disk\n\n\npeek\nInspect the Voice Memos database schema\n\n\n\nRun uv run restic-backups voice-memos COMMAND --help for exact options.",
+    "objectID": "configuration.html#storage",
+    "href": "configuration.html#storage",
+    "title": "Configuration",
+    "section": "storage",
+    "text": "storage\nstorage describes the underlying place where repository data lives. Supported types are s3 for AWS S3 and S3-compatible services, and local for an existing local or mounted filesystem.\nAn S3 storage entry owns its service credentials:\nstorage:\n  - id: backblaze-b2\n    description: Backblaze B2 S3-compatible storage.\n    enabled: true\n    type: s3\n    endpoint: https://s3.us-west-004.backblazeb2.com\n    region: us-west-004\n    credentials:\n      access-key-id: \"...\"\n      secret-access-key: \"...\"\nBackblaze application key IDs and application keys use the same fields as AWS access keys. Several restic repositories may use one storage entry.\nenabled defaults to true. Set it to false to keep a storage entry and all of its repositories visible while making those repositories unavailable for selection. This is useful for an unmounted disk or a temporarily unused cloud account. A repository is selectable only when both its own enabled field and its storage entry are enabled. Disabled storage may retain credential placeholders because it is not contacted.\nA local storage entry gives an absolute filesystem root:\nstorage:\n  - id: sandisk-2tb\n    description: Mounted external backup disk.\n    enabled: true\n    type: local\n    path: /Volumes/SanDisk-2TB\nCommands that access a local repository fail before running restic when this path does not exist or is not a directory. This prevents an absent external disk from being silently replaced by a relative directory elsewhere.",
     "crumbs": [
-      "Commands",
-      "Voice Memos Backups"
+      "Setup",
+      "Configuration"
     ]
   },
   {
-    "objectID": "voice-memos.html#transcription-variants",
-    "href": "voice-memos.html#transcription-variants",
-    "title": "Voice Memos Backups",
-    "section": "Transcription variants",
-    "text": "Transcription variants\n# Incremental transcription and summaries\nuv run restic-backups voice-memos transcribe\n\n# Reprocess all memos or selected UUIDs\nuv run restic-backups voice-memos transcribe --all\nuv run restic-backups voice-memos transcribe --uuids ABC-123,DEF-456\n\n# Reuse transcripts for new summaries, or omit summaries entirely\nuv run restic-backups voice-memos transcribe --summary-only --all\nuv run restic-backups voice-memos transcribe --no-summary\n\n# Force retranscription\nuv run restic-backups voice-memos transcribe --all --no-summary --force\nThe available engines are whisper-mlx and whisper-mlx-turbo.",
+    "objectID": "configuration.html#restic-repositories",
+    "href": "configuration.html#restic-repositories",
+    "title": "Configuration",
+    "section": "restic-repositories",
+    "text": "restic-repositories\nrestic-repositories defines the encrypted repositories inside storage. Every entry links to one backend through storage-id and owns its restic password and optional cache directory.\nAn S3 repository selects a bucket and object-key prefix:\nrestic-repositories:\n  - id: personal-b2\n    description: Personal restic repository on Backblaze B2.\n    storage-id: backblaze-b2\n    enabled: true\n    bucket: example-bucket\n    key_prefix: voice-memos\n    cache-dir: .restic-cache/personal-b2\n    password: \"...\"\nFor S3, the storage endpoint identifies the service, region configures request signing, and the repository’s bucket plus key_prefix locate its data.\nA local repository selects a relative directory inside the storage path:\nrestic-repositories:\n  - id: personal-local\n    description: Personal restic repository on the external disk.\n    storage-id: sandisk-2tb\n    enabled: true\n    path: restic/personal\n    cache-dir: .restic-cache/personal-local\n    password: \"...\"\nLocal repository paths must be relative and cannot contain ... Restic creates the repository directory during initialization, but the storage root itself must already exist. Every restic repository needs its own encryption password, including repositories on local disks. Losing it makes the snapshots irrecoverable.\nDisabled repositories, and repositories whose storage is disabled, are ignored by commands and may retain CHANGE_ME placeholders. check-config checks every available repository and reports any remaining placeholders. Interactive repository pickers make an inexpensive initialization check before displaying their choices. Uninitialized repositories remain visible as disabled and cannot be selected; the initialization picker is the exception. The check looks only for Restic’s config file, using an S3 metadata request for remote storage, and does not retrieve backup data.\ncache-dir optionally selects restic’s local cache for this repository. ~ is expanded, and a relative path is resolved beside the selected config file. If omitted, restic uses its operating-system default. A repository-specific value takes precedence over RESTIC_CACHE_DIR from the process environment.\nEvery repository appears in the generic repository list table. generic repository init can initialize a selected available repository even when no backup references it; use --all to initialize every available repository. A job entry is required before using that repository with job run or generic restic run.",
     "crumbs": [
-      "Commands",
-      "Voice Memos Backups"
+      "Setup",
+      "Configuration"
     ]
   },
   {
-    "objectID": "voice-memos.html#parallel-diarization",
-    "href": "voice-memos.html#parallel-diarization",
-    "title": "Voice Memos Backups",
-    "section": "Parallel diarization",
-    "text": "Parallel diarization\nexport HF_TOKEN=hf_...\nuv run restic-backups voice-memos diarize-parallel --workers 3 --dashboard\nTo keep the credential in a SOPS-encrypted job definition, configure it as an inline token:\nsource:\n  authentication:\n    hugging-face:\n      token: CHANGE_ME\nUse SOPS to set and encrypt that value. {env: HF_TOKEN} and {file: /var/run/secrets/hugging-face/token} remain available for containers and Kubernetes workloads. This credential is used only by diarize and diarize-parallel.\nWorkers write logs beneath a temporary diarize-chunks-* directory. Use --detach to leave them running without the dashboard, then attach with:\nuv run restic-backups voice-memos dashboard",
+    "objectID": "configuration.html#jobs",
+    "href": "configuration.html#jobs",
+    "title": "Configuration",
+    "section": "jobs",
+    "text": "jobs\njobs defines every backup shown by job list and the Jobs TUI. Each job has a type, a type-specific source, and one or more destinations under restic-repository-ids. Every destination must match a restic-repositories.id value.\njobs:\n  - job-id: documents\n    type: files\n    description: Back up local documents.\n    restic-repository-ids:\n      - personal-b2\n      - personal-local\n    source:\n      paths:\n        - ~/Documents\n        - ~/Desktop\n    # Optional; defaults to the job ID.\n    # tag: documents\njob-id is the stable name used to select the job in commands and menus. For a files job, source.paths is the non-empty list passed to restic backup; ~ is expanded to the current user’s home directory. Relative paths remain relative to the directory where the command is run.\nWhen a job has one available repository, it starts selected in the TUI. When it has several, all start deselected and one or more must be selected with Space. Repositories on disabled storage remain visible with a storage disabled label but cannot be selected. Uninitialized repositories behave the same way with a not initialized label until they are initialized. Non-interactive commands must repeat --repository for every destination. Each repository remains independent and receives its own restic snapshot.\ntag is optional restic metadata applied automatically to every snapshot created through that job. It defaults to job-id, so it normally does not need to be configured. Restic generates a unique snapshot ID after each successful backup; a snapshot ID is not a configuration value.\nRun the configured backup with:\nuv run restic-backups job run documents\nRestic scans the configured paths and creates a new snapshot. It stores only new or changed file data, while the snapshot still represents the complete state of those paths at that time.\nSeveral backups may share a restic repository. Their tags distinguish their snapshots inside it.\nThe supported types are files, github-repository, github-owner, and voice-memos. They all use the same job list, destination picker, run command, status table, snapshot tools, and audit result. The source mapping is the only type-specific part. See Jobs for all forms.\n\nVoice Memos credentials\nSpeaker diarization uses a Hugging Face model token. Keep this job-specific credential with the external source that consumes it:\njobs:\n  - job-id: voice-memos\n    type: voice-memos\n    restic-repository-ids:\n      - personal-b2\n    source:\n      authentication:\n        hugging-face:\n          token: CHANGE_ME\nEncrypt the token value with SOPS; the recommended .sops.yaml rule on the SOPS page includes this field. Alternatively, use {env: HF_TOKEN} or {file: /var/run/secrets/hugging-face/token}. Omit authentication to keep using HF_TOKEN or HUGGINGFACE_TOKEN directly from the process environment. The credential is resolved only by diarize and diarize-parallel; ordinary backups and transcription do not require it.\nCredentials remain attached to what owns them: S3 credentials belong to storage, Restic passwords belong to restic-repositories, and external job-source credentials belong to jobs[].source.authentication. A global credential registry is deliberately unnecessary.\n\n\nGitHub jobs\nA GitHub repository job uses a GitHub source mapping:\njobs:\n  - job-id: example-github-repository\n    type: github-repository\n    description: Back up Git history and selected GitHub data.\n    restic-repository-ids:\n      - personal-b2\n      - personal-local\n    source:\n      repository-urls:\n        - git@github.com:example/example-repository.git\n        - git@github.com:example/another-repository.git\n      authentication:\n        api:\n          token:\n            env: GITHUB_MIGRATION_TOKEN\n      components:\n        git: true\n        lfs: false\n        wiki: false\n        metadata: true\n        release-assets: true\n      migration-timeout-seconds: 3600\nAll component flags are required and at least one must be enabled. lfs requires git. On a laptop, omit authentication to use gh auth login and the normal Git/SSH configuration. Configure explicit Git or API credential sources only when those local credentials are unavailable, such as in a container or Kubernetes CronJob. Secret sources may be SOPS-encrypted strings or contain exactly one env or file key. repository-urls must be a non-empty list identifying distinct GitHub repositories. See GitHub Authentication for SSH, HTTPS, API tokens, and migration permissions; Run GitHub Backups for commands and workspace layout; and Restore GitHub Backups for recovery.\nTo discover every repository owned by one organization or user on each run, use type: github-owner and replace repository-urls with:\nsource:\n  owner-url: https://github.com/example\n  clone-protocol: ssh\n  components:\n    git: true\n    lfs: false\n    wiki: false\n    metadata: false\n    release-assets: false\n  migration-timeout-seconds: 3600\nclone-protocol defaults to ssh. Owner discovery uses the current gh auth login credentials when authentication.api.token is omitted; an unattended environment can supply that token through an env or file secret source. Owner-job dry runs contact GitHub read-only to report the repositories they would process, but never run Git or contact restic.",
     "crumbs": [
-      "Commands",
-      "Voice Memos Backups"
+      "Setup",
+      "Configuration"
     ]
   },
   {
-    "objectID": "voice-memos.html#generated-data",
-    "href": "voice-memos.html#generated-data",
-    "title": "Voice Memos Backups",
-    "section": "Generated data",
-    "text": "Generated data\nThe CLI derives the summary directory from the selected voice-memos job. All generated JSON and indexes remain beneath that ignored private directory.",
+    "objectID": "configuration.html#optional-archive-policy",
+    "href": "configuration.html#optional-archive-policy",
+    "title": "Configuration",
+    "section": "Optional archive policy",
+    "text": "Optional archive policy\nRestic repositories on AWS S3 storage may add an archive policy. storage-class controls how new objects are stored, and restore defines retrieval behavior for cold storage:\nstorage:\n  - id: aws-s3\n    type: s3\n    endpoint: https://s3.us-east-1.amazonaws.com\n    region: us-east-1\n    credentials:\n      access-key-id: \"...\"\n      secret-access-key: \"...\"\n\nrestic-repositories:\n  - id: aws-archive\n    description: AWS S3 restic repository.\n    storage-id: aws-s3\n    enabled: false\n    bucket: example-bucket\n    key_prefix: backups\n    password: \"...\"\n    archive:\n      storage-class: GLACIER_IR\n      restore: null\nOmit archive to use the storage provider’s default class.\n\nS3 Glacier Instant Retrieval (GLACIER_IR)\nS3 Glacier Instant Retrieval is for rarely accessed data that must remain readable within milliseconds. Restic can access it normally, so it must not define a restore policy:\narchive:\n  storage-class: GLACIER_IR\n  restore: null\n\n90-day minimum: Each uploaded object is billed for at least 90 days. If restic deletes or replaces it after 30 days, AWS still charges the remaining 60 days.\n128 KB minimum: A 10 KB object is billed as 128 KB. This matters when a repository contains many small objects.\nRetrieval charges: Data is available immediately, but AWS charges when restic reads it, in addition to request and possible internet-transfer fees.\n\n\n\nS3 Glacier Flexible Retrieval (GLACIER)\nS3 Glacier Flexible Retrieval is for backups read roughly once or twice per year. Objects require an archive restore before restic can read them. Expedited retrieval usually takes 1–5 minutes, Standard takes 3–5 hours, and Bulk takes 5–12 hours. Objects have a 90-day minimum storage duration and 40 KB of billable metadata overhead each.\nConfigure the retrieval tier, the number of days to retain the temporary restored copy, and the maximum wait time:\narchive:\n  storage-class: GLACIER\n  restore:\n    tier: Bulk\n    days: 7\n    timeout: 24h\ntier accepts Standard, Bulk, or Expedited.\n\n\nS3 Glacier Deep Archive (DEEP_ARCHIVE)\nS3 Glacier Deep Archive is the lowest-cost option for data read less than once per year. It has a 180-day minimum storage duration and 40 KB of billable metadata overhead per object. Standard retrieval typically completes within 12 hours; Bulk can take up to 48 hours.\narchive:\n  storage-class: DEEP_ARCHIVE\n  restore:\n    tier: Bulk\n    days: 7\n    timeout: 48h\ntier accepts Standard or Bulk.\nFlexible Retrieval and Deep Archive commands that read repository data require an acknowledgement:\nALLOW_ARCHIVE_RETRIEVAL=1 uv run restic-backups generic restic run \\\n  --backup &lt;job-id&gt; restore latest --target &lt;dir&gt;\nChanging a storage class affects new objects only. Use a new key_prefix rather than mixing storage policies in one repository.",
+    "crumbs": [
+      "Setup",
+      "Configuration"
+    ]
+  },
+  {
+    "objectID": "configuration.html#validation-rules",
+    "href": "configuration.html#validation-rules",
+    "title": "Configuration",
+    "section": "Validation rules",
+    "text": "Validation rules\ncheck-config also rejects duplicate IDs, unknown storage or repository references, unsupported storage types, missing S3 fields, unsafe local paths, empty or invalid paths, unsafe GitHub URLs, invalid GitHub component or credential combinations, and invalid Glacier retrieval tiers or durations.",
+    "crumbs": [
+      "Setup",
+      "Configuration"
+    ]
+  },
+  {
+    "objectID": "github-authentication.html",
+    "href": "github-authentication.html",
+    "title": "GitHub Authentication",
+    "section": "",
+    "text": "On an interactive laptop, omit authentication. GitHub API commands then use the current gh auth login session, while clone operations use the normal Git credential helper or SSH agent. Configure explicit secret sources only when those credentials are unavailable, such as in a container or Kubernetes CronJob.\nEvery secret source is a SOPS-encrypted string or contains exactly one env or file key. Referenced environment variables and files are read again on every run, so rotated secrets are picked up without changing the backup configuration. Secret values are not placed in command arguments, logs, manifests, or the audit log.",
     "crumbs": [
       "Commands",
-      "Voice Memos Backups"
+      "GitHub Backups",
+      "GitHub Authentication"
+    ]
+  },
+  {
+    "objectID": "github-authentication.html#ssh",
+    "href": "github-authentication.html#ssh",
+    "title": "GitHub Authentication",
+    "section": "SSH",
+    "text": "SSH\nFor SSH clone URLs, omit authentication.git to use the existing SSH agent and configuration, or configure both a private key and pinned known_hosts file:\nauthentication:\n  git:\n    ssh:\n      private-key:\n        file: /var/run/secrets/github/ssh-private-key\n      known-hosts:\n        file: /var/run/secrets/github/known-hosts\nConfigured keys are copied to temporary owner-only files, and strict host verification is enabled. Generate the host entry using GitHub’s SSH host key guidance.",
+    "crumbs": [
+      "Commands",
+      "GitHub Backups",
+      "GitHub Authentication"
+    ]
+  },
+  {
+    "objectID": "github-authentication.html#https",
+    "href": "github-authentication.html#https",
+    "title": "GitHub Authentication",
+    "section": "HTTPS",
+    "text": "HTTPS\nUse a token without embedding it in the clone URL:\nauthentication:\n  git:\n    https:\n      token:\n        env: GITHUB_GIT_TOKEN\nThe CLI supplies it through a temporary Git askpass helper. When omitted, Git uses its existing credential configuration; public repositories need no authentication.",
+    "crumbs": [
+      "Commands",
+      "GitHub Backups",
+      "GitHub Authentication"
+    ]
+  },
+  {
+    "objectID": "github-authentication.html#github-api-and-metadata-exports",
+    "href": "github-authentication.html#github-api-and-metadata-exports",
+    "title": "GitHub Authentication",
+    "section": "GitHub API and metadata exports",
+    "text": "GitHub API and metadata exports\nWhen authentication.api.token is omitted, API-backed components use gh auth login. Unattended environments can read a token from an environment variable or mounted file:\nauthentication:\n  api:\n    token:\n      env: GITHUB_MIGRATION_TOKEN\nGitHub’s migration API currently requires a compatible classic personal access token and repository-owner access. Fine-grained tokens and GitHub App tokens are not supported for that API. The default OAuth token created by gh auth login may therefore receive HTTP 403 even with repo and admin:org scopes. To keep using the local credential store, authenticate with a compatible classic PAT through gh auth login --with-token. See GitHub’s organization migration API and user migration API.",
+    "crumbs": [
+      "Commands",
+      "GitHub Backups",
+      "GitHub Authentication"
+    ]
+  },
+  {
+    "objectID": "github-authentication.html#kubernetes",
+    "href": "github-authentication.html#kubernetes",
+    "title": "GitHub Authentication",
+    "section": "Kubernetes",
+    "text": "Kubernetes\nMount files or inject environment variables from a Secret; do not put secret values in YAML:\nenv:\n  - name: GITHUB_MIGRATION_TOKEN\n    valueFrom:\n      secretKeyRef:\n        name: github-backup\n        key: api-token\nvolumeMounts:\n  - name: github-ssh\n    mountPath: /var/run/secrets/github\n    readOnly: true\nThe container needs git, git-lfs when LFS is enabled, gh for API-backed components, and restic.",
+    "crumbs": [
+      "Commands",
+      "GitHub Backups",
+      "GitHub Authentication"
     ]
   },
   {
@@ -446,380 +831,6 @@
     "crumbs": [
       "Commands",
       "Jobs"
-    ]
-  },
-  {
-    "objectID": "github-authentication.html",
-    "href": "github-authentication.html",
-    "title": "GitHub Authentication",
-    "section": "",
-    "text": "On an interactive laptop, omit authentication. GitHub API commands then use the current gh auth login session, while clone operations use the normal Git credential helper or SSH agent. Configure explicit secret sources only when those credentials are unavailable, such as in a container or Kubernetes CronJob.\nEvery secret source is a SOPS-encrypted string or contains exactly one env or file key. Referenced environment variables and files are read again on every run, so rotated secrets are picked up without changing the backup configuration. Secret values are not placed in command arguments, logs, manifests, or the audit log.",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "GitHub Authentication"
-    ]
-  },
-  {
-    "objectID": "github-authentication.html#ssh",
-    "href": "github-authentication.html#ssh",
-    "title": "GitHub Authentication",
-    "section": "SSH",
-    "text": "SSH\nFor SSH clone URLs, omit authentication.git to use the existing SSH agent and configuration, or configure both a private key and pinned known_hosts file:\nauthentication:\n  git:\n    ssh:\n      private-key:\n        file: /var/run/secrets/github/ssh-private-key\n      known-hosts:\n        file: /var/run/secrets/github/known-hosts\nConfigured keys are copied to temporary owner-only files, and strict host verification is enabled. Generate the host entry using GitHub’s SSH host key guidance.",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "GitHub Authentication"
-    ]
-  },
-  {
-    "objectID": "github-authentication.html#https",
-    "href": "github-authentication.html#https",
-    "title": "GitHub Authentication",
-    "section": "HTTPS",
-    "text": "HTTPS\nUse a token without embedding it in the clone URL:\nauthentication:\n  git:\n    https:\n      token:\n        env: GITHUB_GIT_TOKEN\nThe CLI supplies it through a temporary Git askpass helper. When omitted, Git uses its existing credential configuration; public repositories need no authentication.",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "GitHub Authentication"
-    ]
-  },
-  {
-    "objectID": "github-authentication.html#github-api-and-metadata-exports",
-    "href": "github-authentication.html#github-api-and-metadata-exports",
-    "title": "GitHub Authentication",
-    "section": "GitHub API and metadata exports",
-    "text": "GitHub API and metadata exports\nWhen authentication.api.token is omitted, API-backed components use gh auth login. Unattended environments can read a token from an environment variable or mounted file:\nauthentication:\n  api:\n    token:\n      env: GITHUB_MIGRATION_TOKEN\nGitHub’s migration API currently requires a compatible classic personal access token and repository-owner access. Fine-grained tokens and GitHub App tokens are not supported for that API. The default OAuth token created by gh auth login may therefore receive HTTP 403 even with repo and admin:org scopes. To keep using the local credential store, authenticate with a compatible classic PAT through gh auth login --with-token. See GitHub’s organization migration API and user migration API.",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "GitHub Authentication"
-    ]
-  },
-  {
-    "objectID": "github-authentication.html#kubernetes",
-    "href": "github-authentication.html#kubernetes",
-    "title": "GitHub Authentication",
-    "section": "Kubernetes",
-    "text": "Kubernetes\nMount files or inject environment variables from a Secret; do not put secret values in YAML:\nenv:\n  - name: GITHUB_MIGRATION_TOKEN\n    valueFrom:\n      secretKeyRef:\n        name: github-backup\n        key: api-token\nvolumeMounts:\n  - name: github-ssh\n    mountPath: /var/run/secrets/github\n    readOnly: true\nThe container needs git, git-lfs when LFS is enabled, gh for API-backed components, and restic.",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "GitHub Authentication"
-    ]
-  },
-  {
-    "objectID": "generic.html",
-    "href": "generic.html",
-    "title": "Repositories and Restic",
-    "section": "",
-    "text": "The generic subcommand manages configured restic repositories, snapshots, and advanced restic passthrough. Use the unified job command to list and run jobs.\nSet RESTIC_BACKUPS_CONFIG first, or pass --config before generic. See the Quick Start for a complete first backup.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#commands",
-    "href": "generic.html#commands",
-    "title": "Repositories and Restic",
-    "section": "Commands",
-    "text": "Commands\n\n\n\n\n\n\n\n\n\nGroup\nCommand\nPurpose\nRepository access\n\n\n\n\nRepository\ngeneric repository list\nShow configured repositories\nRead-only\n\n\nRepository\ngeneric repository init [REPOSITORY] [--all] [--from-repository SOURCE] [--copy-all-snapshots | --copy-snapshot ID...] [--dry-run]\nInitialize new repositories\nYes\n\n\nRepository\ngeneric repository prime-cache [REPOSITORY]\nCache and validate repository metadata\nYes\n\n\nRepository\ngeneric repository copy SOURCE DESTINATION [SNAPSHOT_ID...] [--dry-run]\nCopy snapshots between repositories\nYes\n\n\nRepository\ngeneric repository prune [REPOSITORY] [OPTIONS]\nPrune or repack repository data\nYes\n\n\nRepository\ngeneric repository destroy [REPOSITORY] [--dry-run]\nPermanently erase one repository\nYes\n\n\nJob\njob list\nShow every configured job type\nNo\n\n\nJob\njob run [JOB_ID] --repository ID... [--dry-run]\nCreate snapshots in selected repositories\nYes\n\n\nSnapshot\ngeneric snapshot list [JOB_ID] [--repository ID]\nList snapshots for a configured backup\nYes\n\n\nSnapshot\ngeneric snapshot forget [JOB_ID] [--repository ID] [--dry-run]\nForget one tagged snapshot and prune\nYes\n\n\nRestic\ngeneric restic run --backup JOB_ID --repository ID ...\nPass trailing arguments directly to restic\nDepends on restic command\n\n\n\nCommands that accept [JOB_ID] prompt when it is omitted in an interactive terminal. Repository-specific operations also prompt when a job has several available repositories. A repository on disabled storage remains visible but cannot be selected. An uninitialized repository is likewise shown in the grey disabled section everywhere except the initialization picker. The UI checks for the Restic config file locally or with an S3 metadata request; it does not download repository contents. Non-interactive callers must provide the job ID and repository ID explicitly.\nThe top-level TUI provides described menus for repositories, jobs, snapshots, and advanced restic commands. Advanced restic reads the installed restic version’s command list and descriptions. After selection it shows the command’s restic usage, prompts for arguments, and prints the complete copyable uv run restic-backups command. Choose Run, Print only, or Cancel. Choose Help at any level to see help for the current section or selected restic command and return to the same menu. Showing help does not load the configuration, select a backup, or contact the repository. Back returns one level without restarting the menu tree. Entering --help or -h in the argument prompt has the same local-help behavior.\nFor restic ls, leave the argument prompt empty to choose from the job’s available tagged snapshots. The selected full snapshot ID is inserted into the copyable command. Enter an ID or latest directly to skip the picker.\n\nDry runs\nThe interactive menu shows a Dry run checkbox for repository initialization, copying, pruning, repository destruction, backup creation, and snapshot forgetting. Press Space to toggle it, then Enter to continue. A dry run performs any reads needed to report what would happen but does not initialize, copy, or destroy a repository, upload backup data, create a snapshot, forget a snapshot, or prune data.\nAdvanced restic commands show the same checkbox when the installed restic version advertises a native --dry-run flag for the selected command. Commands without that flag do not show the checkbox; use Print only to inspect their complete command without running it.\nExplicit commands can pass --dry-run directly to the managed write commands:\nuv run restic-backups generic repository init personal --dry-run\nuv run restic-backups generic repository copy personal-local personal-s3 --dry-run\nuv run restic-backups generic repository prune personal --dry-run\nuv run restic-backups job run documents --dry-run\nuv run restic-backups generic snapshot forget documents --dry-run\nuv run restic-backups generic repository destroy personal --dry-run\ngeneric repository list shows every restic repository, even when no configured job references it. job list shows every job type.\nThe Initialize TUI menu offers Empty for an independent repository and From existing to reuse a source repository’s chunker parameters. After choosing a source and destination, select None, All, or Select to initialize without snapshots, copy every snapshot, or choose particular snapshots. The batch equivalents are:\nuv run restic-backups generic repository init personal-sandisk \\\n  --from-repository personal-b2\n\nuv run restic-backups generic repository init personal-sandisk \\\n  --from-repository personal-b2 --copy-all-snapshots\n\nuv run restic-backups generic repository init personal-sandisk \\\n  --from-repository personal-b2 \\\n  --copy-snapshot 410b18a2 --copy-snapshot 4e5d5487\nPlain generic repository init prompts for one repository, with All uninitialized repositories as the first option. The picker checks repository state before selection: initialized repositories appear in a disabled Initialized repositories section above the existing Disabled repositories section. Scripts must pass a repository ID or --all. An existing repository is never reinitialized.\ngeneric repository prime-cache runs restic check --with-cache for one repository. It downloads repository indexes, snapshots, and tree metadata into the configured cache while also validating repository structure. It does not download backed-up file contents; restic only does that when --read-data is requested explicitly.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#copy-snapshots-between-repositories",
-    "href": "generic.html#copy-snapshots-between-repositories",
-    "title": "Repositories and Restic",
-    "section": "Copy snapshots between repositories",
-    "text": "Copy snapshots between repositories\nChoose Repositories → Copy to select a source, destination, and either all snapshots or particular snapshot IDs. If the destination is uninitialized, the workflow first runs restic init --from-repo SOURCE --copy-chunker-params so copied history and future direct backups use compatible chunk boundaries. An existing destination is never reinitialized. The equivalent explicit commands are:\n# Copy every snapshot not already present\nuv run restic-backups generic repository copy personal-local personal-s3\n\n# Copy selected snapshots\nuv run restic-backups generic repository copy \\\n  personal-local personal-s3 410b18a2 4e5d5487\nRestic reads the selected encrypted data from the source and writes it to the destination, so remote repositories can incur retrieval, request, transfer, and upload charges. Repeated runs skip snapshots already copied. During a real copy, restic-backups runs native restic copy --verbose with live terminal output, including elapsed time, percentage, and copied pack counts. Progress refreshes once per second by default; set RESTIC_PROGRESS_FPS to override that rate.\nRestic cannot change chunker parameters on an existing repository, so a destination initialized independently retains its existing parameters. Native copy also cannot use separate credentials or regions for two S3 backends; use an rclone backend for that case. See the restic copy documentation.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#prune-or-compact-a-repository",
-    "href": "generic.html#prune-or-compact-a-repository",
-    "title": "Repositories and Restic",
-    "section": "Prune or compact a repository",
-    "text": "Prune or compact a repository\nChoose Repositories → Prune / compact in the TUI. The maintenance menu uses the native restic prune options and provides:\n\nStandard prune: remove unused data with restic’s defaults;\nMinimize bandwidth: pass --max-unused unlimited and retain partly used data packs;\nMetadata only: pass --repack-cacheable-only and repack only cacheable metadata;\nCompact small packs: pass --repack-smaller-than SIZE;\nLimit repacking: pass --max-repack-size SIZE.\n\nSelect a repository, then use the Dry run checkbox to preview the operation. A real run requires confirmation. Explicit commands expose the same flags and accept --yes for deliberate non-interactive maintenance:\nuv run restic-backups generic repository prune personal --dry-run\nuv run restic-backups generic repository prune personal \\\n  --max-unused unlimited --yes\nSnapshots already share deduplicated data, so pruning does not combine them into one snapshot. It scans snapshot references, deletes wholly unused packs, and may download and re-upload partially used packs before deleting the originals. The configured local cache helps with metadata, but normal repacking still operates on repository data. Remote storage may therefore incur retrieval, request, and transfer charges. Use Metadata only, Minimize bandwidth, or --max-repack-size when limiting remote I/O matters.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#create-a-snapshot",
-    "href": "generic.html#create-a-snapshot",
-    "title": "Repositories and Restic",
-    "section": "Create a snapshot",
-    "text": "Create a snapshot\nConfigure the local source paths once, then select the backup by its ID:\njobs:\n  - job-id: documents\n    type: files\n    restic-repository-ids:\n      - personal-b2\n      - personal-local\n    source:\n      paths:\n        - ~/Documents\n        - ~/Desktop\nuv run restic-backups job run documents\nThe TUI preselects a sole available repository. When several are available, none start selected; use Space to select one or more, then Enter to run. From a non-interactive shell, repeat --repository explicitly:\nuv run restic-backups job run documents \\\n  --repository personal-b2 \\\n  --repository personal-local\nThe command expands ~, runs restic backup independently for each selected repository, and applies the job ID as the restic tag unless tag is explicitly configured. Every destination gets its own snapshot while restic uploads only new or changed file data already absent from that repository.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#list-snapshots",
-    "href": "generic.html#list-snapshots",
-    "title": "Repositories and Restic",
-    "section": "List snapshots",
-    "text": "List snapshots\nList snapshots with the configured backup tag:\nuv run restic-backups generic snapshot list documents\nThe table shows each snapshot’s short restic ID, timestamp, host, paths, and tags.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#forget-one-snapshot",
-    "href": "generic.html#forget-one-snapshot",
-    "title": "Repositories and Restic",
-    "section": "Forget one snapshot",
-    "text": "Forget one snapshot\nuv run restic-backups generic snapshot forget\nForgetting is interactive-only. Select a configured backup, select one snapshot with its configured restic tag, and confirm. The CLI runs restic forget --prune, so the snapshot and data no longer referenced by any other snapshot are permanently removed. The configured backup and repository remain available.\nWhen several configured backups share a repository, their restic tags keep their snapshots distinct in the picker.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#permanently-destroy-a-repository",
-    "href": "generic.html#permanently-destroy-a-repository",
-    "title": "Repositories and Restic",
-    "section": "Permanently destroy a repository",
-    "text": "Permanently destroy a repository\nuv run restic-backups generic repository destroy\nDestruction is interactive-only. The CLI shows the full target, asks for a yes/no confirmation, then requires the exact repository ID. For S3 it deletes every object, object version, and delete marker below the configured bucket and key_prefix; it does not delete the bucket. For local storage it removes the configured repository directory but not the storage root. It never changes the YAML configuration.\nS3 credentials need permission to list and delete objects and versions. An empty key_prefix is always rejected to prevent accidental bucket deletion.\n\nRepository deletion is irreversible. Snapshots, indexes, repository keys, and encrypted data are all erased. The configured restic password cannot recover them.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#common-operations",
-    "href": "generic.html#common-operations",
-    "title": "Repositories and Restic",
-    "section": "Common operations",
-    "text": "Common operations\n# Inspect and check the repository\nuv run restic-backups generic snapshot list documents\nuv run restic-backups generic restic run --backup documents check\nuv run restic-backups generic restic run --backup documents list snapshots\n\n# Restore a snapshot\nuv run restic-backups generic restic run --backup documents \\\n  restore &lt;snapshot-id&gt; --target /tmp/documents-restore\nArguments after the backup selection are passed to restic unchanged. The CLI exports the selected repository details, password, and any S3 credentials only to the child process and does not print them. For the backup command, it also adds the configured restic tag automatically; additional --tag arguments remain supported.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "generic.html#cold-s3-storage",
-    "href": "generic.html#cold-s3-storage",
-    "title": "Repositories and Restic",
-    "section": "Cold S3 storage",
-    "text": "Cold S3 storage\nGLACIER_IR supports immediate access. GLACIER and DEEP_ARCHIVE permit uploads, but retrieval-related commands require the configured restore policy and an explicit acknowledgement:\nALLOW_ARCHIVE_RETRIEVAL=1 uv run restic-backups generic restic run \\\n  --backup archive restore latest --target /tmp/archive-restore\nOther restic commands are rejected for cold repositories when the CLI cannot determine that they are safe. See Configuration for the archive policy fields.",
-    "crumbs": [
-      "Commands",
-      "Repositories and Restic"
-    ]
-  },
-  {
-    "objectID": "sops.html",
-    "href": "sops.html",
-    "title": "SOPS",
-    "section": "",
-    "text": "SOPS encrypts secrets in the YAML configuration while leaving the file safe to store in Git. restic-backups asks SOPS to decrypt the file in memory and parses the result; it does not create a decrypted copy.",
-    "crumbs": [
-      "Setup",
-      "SOPS"
-    ]
-  },
-  {
-    "objectID": "sops.html#install-sops-and-age",
-    "href": "sops.html#install-sops-and-age",
-    "title": "SOPS",
-    "section": "Install SOPS and age",
-    "text": "Install SOPS and age\nmake install-deps installs SOPS. Install age when age-keygen is not already available:\nbrew install age\nGenerate an age identity outside the repository:\nmkdir -p \"$HOME/.config/sops/age\"\nage-keygen -o \"$HOME/.config/sops/age/keys.txt\"\nage-keygen -y \"$HOME/.config/sops/age/keys.txt\"\nThe final command prints the public age1... recipient. It is safe to put that recipient in .sops.yaml. Never commit the private AGE-SECRET-KEY-1... identity or the identity file.",
-    "crumbs": [
-      "Setup",
-      "SOPS"
-    ]
-  },
-  {
-    "objectID": "sops.html#add-.sops.yaml",
-    "href": "sops.html#add-.sops.yaml",
-    "title": "SOPS",
-    "section": "Add .sops.yaml",
-    "text": "Add .sops.yaml\nThe SOPS configuration file must be named .sops.yaml, not .sops.yml. Put it in the repository root so SOPS finds it when commands run anywhere below that directory.\nThis template encrypts only the credential fields and restic repository passwords used by restic-backups:\ncreation_rules:\n  - path_regex: config\\.sops\\.yaml$\n    age: age1REPLACE_WITH_YOUR_PUBLIC_RECIPIENT\n    encrypted_regex: '^(access-key-id|secret-access-key|password|token)$'\n    mac_only_encrypted: true\nStorage and repository IDs, descriptions, endpoints, paths, and other operational settings remain readable. SOPS encrypts matching leaf values—including inline job authentication tokens—anywhere in the YAML tree. mac_only_encrypted: true allows those readable values to be edited directly without invalidating the SOPS message authentication code (MAC).\n\n\n\n\n\n\nWarning\n\n\n\nWith mac_only_encrypted: true, SOPS authenticates encrypted values but no longer detects changes to plaintext IDs, endpoints, paths, descriptions, or job mappings. Review those changes through Git. Omit this setting when SOPS should protect the integrity of every value, accepting that all edits must then go through SOPS.\n\n\nSOPS also encrypts comments, so use the configuration’s description fields for readable notes.\nTo encrypt every value instead, omit encrypted_regex:\ncreation_rules:\n  - path_regex: config\\.sops\\.yaml$\n    age: age1REPLACE_WITH_YOUR_PUBLIC_RECIPIENT\nThe public recipient can instead come from SOPS_AGE_RECIPIENTS. When that variable is always set for encryption, omit age from the creation rule:\ncreation_rules:\n  - path_regex: config\\.sops\\.yaml$\n    encrypted_regex: '^(access-key-id|secret-access-key|password|token)$'\n    mac_only_encrypted: true\nSee the official SOPS configuration format for rule matching and other key providers.",
-    "crumbs": [
-      "Setup",
-      "SOPS"
-    ]
-  },
-  {
-    "objectID": "sops.html#create-the-encrypted-config",
-    "href": "sops.html#create-the-encrypted-config",
-    "title": "SOPS",
-    "section": "Create the encrypted config",
-    "text": "Create the encrypted config\nUse config.sops.yaml as the conventional name. The CLI accepts another name, but it must match path_regex and be passed through --config or RESTIC_BACKUPS_CONFIG.\nCopy the template, then edit it through SOPS so secrets are encrypted when the editor closes:\ncp config.template.yaml config.sops.yaml\nsops config.sops.yaml\nConfirm the file is encrypted and validate it without contacting remote storage:\nsops filestatus config.sops.yaml\nuv run restic-backups --config config.sops.yaml --sops check-config\nCommit .sops.yaml and the encrypted config.sops.yaml. Do not commit a plain config.yaml, the age identity, or decrypted command output.",
-    "crumbs": [
-      "Setup",
-      "SOPS"
-    ]
-  },
-  {
-    "objectID": "sops.html#environment-variables",
-    "href": "sops.html#environment-variables",
-    "title": "SOPS",
-    "section": "Environment variables",
-    "text": "Environment variables\nThese variables avoid repeating the global CLI options:\n\n\n\n\n\n\n\n\nVariable\nPurpose\nSensitive\n\n\n\n\nRESTIC_BACKUPS_CONFIG\nPath to the encrypted application config\nNo\n\n\nRESTIC_BACKUPS_SOPS=1\nTell restic-backups to decrypt through SOPS\nNo\n\n\nSOPS_AGE_KEY_FILE\nPath to a file containing private age identities\nYes: protect the file\n\n\nSOPS_AGE_KEY\nPrivate age identities supplied directly by a secret manager\nYes\n\n\nSOPS_AGE_KEY_CMD\nCommand that prints private age identities\nDepends on the command\n\n\nSOPS_AGE_RECIPIENTS\nPublic recipients used when encrypting new files\nNo\n\n\nSOPS_CONFIG\nNon-default path to .sops.yaml\nNo\n\n\n\nNormally, set the identity file and the two restic-backups variables:\nexport SOPS_AGE_KEY_FILE=\"$HOME/.config/sops/age/keys.txt\"\nexport RESTIC_BACKUPS_CONFIG=\"$PWD/config.sops.yaml\"\nexport RESTIC_BACKUPS_SOPS=1\n\nuv run restic-backups check-config\nuv run restic-backups generic repository list\nSOPS_AGE_KEY_FILE, SOPS_AGE_KEY, and SOPS_AGE_KEY_CMD are alternatives; set only the one appropriate for the environment. If the identity is stored in SOPS’s operating-system default age location, none of them is required.",
-    "crumbs": [
-      "Setup",
-      "SOPS"
-    ]
-  },
-  {
-    "objectID": "sops.html#edit-and-rotate",
-    "href": "sops.html#edit-and-rotate",
-    "title": "SOPS",
-    "section": "Edit and rotate",
-    "text": "Edit and rotate\nWith mac_only_encrypted: true, ordinary text editors may change plaintext leaf values directly:\n$EDITOR config.sops.yaml\nuv run restic-backups check-config\nDo not replace an ENC[...] value manually. Use SOPS when changing a password, access key, or secret key, and for structural edits that add, remove, reorder, or rename branches containing encrypted values:\nsops edit config.sops.yaml\nFor a single value, sops set avoids opening the complete decrypted document:\nsops set config.sops.yaml \\\n  '[\"storage\"][0][\"description\"]' '\"Off-site object storage\"'\nThe encrypted file already records its public recipients. When recipients in .sops.yaml change, synchronize them with:\nsops updatekeys config.sops.yaml\nAdding or changing encrypted_regex or mac_only_encrypted in .sops.yaml does not alter an existing encrypted document. Decrypt and re-encrypt it once so the new rule is stored in the file. Keep plaintext in the pipe and replace the original only after encryption succeeds:\numask 077\nsops decrypt config.sops.yaml |\n  sops encrypt --filename-override config.sops.yaml \\\n    --input-type yaml --output-type yaml /dev/stdin &gt; config.sops.yaml.new\nmv config.sops.yaml.new config.sops.yaml\nValidate again after every key or rule change:\nuv run restic-backups check-config",
-    "crumbs": [
-      "Setup",
-      "SOPS"
-    ]
-  },
-  {
-    "objectID": "index.html",
-    "href": "index.html",
-    "title": "Restic Backups",
-    "section": "",
-    "text": "Restic Backups is a YAML configuration and CLI layer for multiple restic repositories, with optional SOPS decryption. It supports S3-compatible services, mounted local storage, multiple repositories and backup jobs, managed private metadata directories, and a complete macOS Voice Memos workflow. It can also maintain and snapshot complete GitHub repository mirrors and selected GitHub-hosted data, either from an explicit URL list or by discovering every repository owned by an organization or user.",
-    "crumbs": [
-      "Restic Backups"
-    ]
-  },
-  {
-    "objectID": "index.html#start-here",
-    "href": "index.html#start-here",
-    "title": "Restic Backups",
-    "section": "Start here",
-    "text": "Start here\n\nQuick Start creates, validates, and restores a first backup.\nConfiguration describes storage, restic repositories, jobs, and Glacier policy.\nJobs describes the shared model and commands for every job type.\nGeneric Backups covers standard restic operations for any local files or directories.\nGitHub Backups introduces explicit repository lists, organization or user discovery, and optional components.\nGitHub Authentication covers laptops, containers, SSH, HTTPS, API tokens, and Kubernetes.\nRun GitHub Backups covers execution and inspection; Restore GitHub Backups covers bare mirrors and working clones.\nVoice Memos Backups covers backup, transcription, recovery, and diarization on macOS.",
-    "crumbs": [
-      "Restic Backups"
-    ]
-  },
-  {
-    "objectID": "index.html#architecture",
-    "href": "index.html#architecture",
-    "title": "Restic Backups",
-    "section": "Architecture",
-    "text": "Architecture\nrestic_backups/\n  cli.py                 root command wiring and global options\n  config.py              YAML loading and validation\n  jobs/\n    cli.py               unified job commands and job-first TUI\n    workflow.py          type dispatch and common snapshot execution\n  generic/\n    cli.py               generic restic command definitions\n    local.py             local repository destruction\n    sops.py              SOPS decryption\n    repository.py        repository resolution and managed paths\n    restic.py            restic execution and archive policy\n    s3.py                permanent repository destruction\n  github_repository/\n    cli.py               GitHub repository commands and TUI\n    workflow.py          Git, GitHub export, and snapshot updates\n  voice_memos/\n    cli.py               Voice Memos command definitions\n    pipeline.py          transcription and diarization processing\n    workflow.py          backup, restore, and recording lookup\n    parallel.py          worker process orchestration\n    dashboard.py         live Textual dashboard\nThe root TUI and job command route every configured type through the common job dispatcher. Type-specific modules prepare source data; generic restic modules resolve destinations and execute restic.",
-    "crumbs": [
-      "Restic Backups"
-    ]
-  },
-  {
-    "objectID": "index.html#private-data-boundary",
-    "href": "index.html#private-data-boundary",
-    "title": "Restic Backups",
-    "section": "Private data boundary",
-    "text": "Private data boundary\nManaged artifacts use:\ndata/&lt;storage-id&gt;/&lt;repository-path&gt;/&lt;job-id&gt;/\nThis path is relative to the selected configuration file. It does not constrain backup sources; commands may pass absolute source paths outside the repository. Everything below data/ is ignored.\nGitHub repository jobs use data/github-repositories/&lt;job-id&gt;/ because their managed source workspace is shared by every selected restic destination.\n\n\n\n\n\n\nWarning\n\n\n\nCommit config.sops.yaml only while encrypted. Never commit credentials, recordings, transcripts, summaries, caches, restores, or restic data.",
-    "crumbs": [
-      "Restic Backups"
-    ]
-  },
-  {
-    "objectID": "quick-start.html",
-    "href": "quick-start.html",
-    "title": "Quick Start",
-    "section": "",
-    "text": "This guide creates one generic S3-compatible backup. A mounted local disk uses the same workflow; see Configuration.",
-    "crumbs": [
-      "Quick Start"
-    ]
-  },
-  {
-    "objectID": "quick-start.html#install",
-    "href": "quick-start.html#install",
-    "title": "Quick Start",
-    "section": "1. Install",
-    "text": "1. Install\nmake install-deps\nmake install\nmake install-deps installs the required Homebrew tools. make install creates the uv environment.",
-    "crumbs": [
-      "Quick Start"
-    ]
-  },
-  {
-    "objectID": "quick-start.html#configure-a-repository",
-    "href": "quick-start.html#configure-a-repository",
-    "title": "Quick Start",
-    "section": "2. Configure a repository",
-    "text": "2. Configure a repository\nCopy the commented template:\ncp config.template.yaml config.yaml\nEdit its first storage, restic repository, and job entries:\n\nreplace every CHANGE_ME used by the available repository;\nconfigure either S3 storage and credentials or an absolute local storage path;\nconfigure the repository bucket and key_prefix for S3, or relative path for local storage;\ngive the backup job a useful job-id such as documents;\nuse type: files and list local files or directories under source.paths;\nomit tag unless it should differ from the job ID;\nlist one or more available repository IDs under restic-repository-ids;\ndelete unused example entries if desired.\n\nKeep the repository password safe: restic cannot decrypt snapshots without it.\nSet the config path once for the shell and validate it:\nexport RESTIC_BACKUPS_CONFIG=\"$PWD/config.yaml\"\nuv run restic-backups check-config\nuv run restic-backups generic repository list\nuv run restic-backups job list\nThe list output separates Repositories from Jobs. Every configured restic repository appears in the repository table, even before a configured backup references it.",
-    "crumbs": [
-      "Quick Start"
-    ]
-  },
-  {
-    "objectID": "quick-start.html#initialize-and-back-up",
-    "href": "quick-start.html#initialize-and-back-up",
-    "title": "Quick Start",
-    "section": "3. Initialize and back up",
-    "text": "3. Initialize and back up\nInitialize a new repository once:\nuv run restic-backups generic repository init personal-b2\nThen create a snapshot from the paths configured for documents:\nuv run restic-backups job run documents\nuv run restic-backups generic snapshot list documents\nRunning generic repository init again is safe: an existing repository is detected and skipped. Omit the repository ID to choose interactively, or pass --all to initialize every available repository. job run preselects a sole available destination; when several are available, use Space to choose one or more. Disabled storage and its repositories remain visible but unselectable. The job’s paths and default or configured tag are used for every selected repository.",
-    "crumbs": [
-      "Quick Start"
-    ]
-  },
-  {
-    "objectID": "quick-start.html#verify-a-restore",
-    "href": "quick-start.html#verify-a-restore",
-    "title": "Quick Start",
-    "section": "4. Verify a restore",
-    "text": "4. Verify a restore\nmkdir -p /tmp/restic-restore-check\nuv run restic-backups generic restic run --backup documents \\\n  restore latest --target /tmp/restic-restore-check\nInspect the restored files before relying on the backup. Continue with Generic Backups for repository commands or GitHub Backups for explicit repositories or an entire GitHub organization or user, or Voice Memos Backups for the macOS workflow.\n\n\n\n\n\n\nWarning\n\n\n\nDo not commit config.yaml, credentials, repository passwords, or restored data. Use SOPS before committing a config.",
-    "crumbs": [
-      "Quick Start"
-    ]
-  },
-  {
-    "objectID": "github-restore.html",
-    "href": "github-restore.html",
-    "title": "Restore GitHub Backups",
-    "section": "",
-    "text": "The restore workflow selects a GitHub job, one of its Restic destinations, a snapshot, and a repository contained in that snapshot. It restores only that repository, not every repository in an organization job.\nFrom the TUI, choose Jobs, Select job, the GitHub job, then Restore repository. Snapshots and contained repositories are presented as arrow-key selections.\nThe destination must be absent or an empty directory. Restic verifies every restored file before the command succeeds.",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "Restore GitHub Backups"
-    ]
-  },
-  {
-    "objectID": "github-restore.html#bare-repository",
-    "href": "github-restore.html#bare-repository",
-    "title": "Restore GitHub Backups",
-    "section": "Bare repository",
-    "text": "Bare repository\nChoose Bare repository to recover the mirror exactly as it was backed up. It contains complete Git objects, branches, tags, other remote refs, and backed up LFS objects, but no checked-out source files:\nuv run restic-backups job restore example-organization \\\n  --repository personal-local \\\n  --snapshot b3ec67e1 \\\n  --github-repository example/example-repository \\\n  --mode bare \\\n  --target /tmp/example-repository.git\nValidate it independently with:\ngit --git-dir=/tmp/example-repository.git fsck --full",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "Restore GitHub Backups"
-    ]
-  },
-  {
-    "objectID": "github-restore.html#working-clone",
-    "href": "github-restore.html#working-clone",
-    "title": "Restore GitHub Backups",
-    "section": "Working clone",
-    "text": "Working clone\nChoose Clone for a normal working tree with visible source files:\nuv run restic-backups job restore example-organization \\\n  --repository personal-local \\\n  --snapshot b3ec67e1 \\\n  --github-repository example/example-repository \\\n  --mode clone \\\n  --target /tmp/example-repository\nThe tool first restores and verifies the bare mirror in a temporary directory, then clones it without contacting GitHub. It restores backed-up LFS objects into the clone and runs git lfs checkout when LFS data is present. The clone’s origin is reset to the original safe GitHub URL stored in the mirror rather than the temporary local path.",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "Restore GitHub Backups"
-    ]
-  },
-  {
-    "objectID": "github-restore.html#recover-to-github",
-    "href": "github-restore.html#recover-to-github",
-    "title": "Restore GitHub Backups",
-    "section": "Recover to GitHub",
-    "text": "Recover to GitHub\n\n\n\n\n\n\n\n\nComponent\nRecovery path\nLimitation\n\n\n\n\ngit\nPush the restored mirror to an empty repository\nGitHub-managed refs may be rejected; branches and tags can be pushed separately\n\n\nlfs\nRun git lfs push --all from the restored mirror\nAvailable only when LFS was enabled for the backup\n\n\nmetadata\nRetain the GitHub migration export for migration or manual recovery\nNo direct self-service import back into GitHub.com\n\n\n\nGitHub documents migration archives as exports for moving repositories from GitHub.com to GitHub Enterprise Server. Imports cannot be started through the public REST API. See the organization migration API and GitHub.com export guide.\nrestic-backups does not provide a metadata import command. Treat metadata as archival disaster-recovery material; recreating it through APIs may not preserve original IDs, timestamps, authorship, or every relationship.",
-    "crumbs": [
-      "Commands",
-      "GitHub Backups",
-      "Restore GitHub Backups"
     ]
   }
 ]
