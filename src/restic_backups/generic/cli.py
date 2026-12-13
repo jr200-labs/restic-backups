@@ -18,7 +18,7 @@ from rich.text import Text
 
 from .. import audit, config
 from ..errors import BackupError
-from . import local, repository, restic, s3, sops
+from . import local, repository, restic, s3, sops, usage
 from .tui import checkbox, group_disabled_choices, select
 from .tui import menu_choice as tui_menu_choice
 
@@ -720,6 +720,39 @@ def repository_list_command() -> None:
     _, storage, repositories, _ = validated()
     probe_repository_initialization(storage, repositories)
     show_repositories(storage, repositories)
+
+
+@repository_app.command("usage")
+def repository_usage_command(
+    repository_id: Annotated[
+        str | None,
+        typer.Argument(help="Repository ID. Defaults to all enabled repositories."),
+    ] = None,
+) -> None:
+    """Show stored bytes for configured repositories."""
+    _, storage, repositories, _ = validated()
+    if repository_id is not None and repository_id not in repositories:
+        fail(f"unknown repository '{repository_id}'")
+    table = Table(title="Repository storage usage", box=box.ROUNDED)
+    table.add_column("Repository")
+    table.add_column("Storage")
+    table.add_column("Stored bytes", justify="right")
+    complete = True
+    for item_id, item in repositories.items():
+        if repository_id is not None and item_id != repository_id:
+            continue
+        reason = config.repository_disabled_reason(item)
+        if reason is not None:
+            if repository_id is not None:
+                fail(f"repository '{item_id}' is {reason}")
+            continue
+        backend = storage[item["storage-id"]]
+        size = usage.measure(item, backend)
+        table.add_row(Text(item_id), Text(backend["id"]), usage.format_bytes(size))
+        complete = complete and size is not None
+    console.print(table)
+    if not complete:
+        raise typer.Exit(1)
 
 
 @repository_app.command("init")

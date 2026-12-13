@@ -892,7 +892,10 @@ jobs:
 
     def test_generic_backup_uses_configured_paths(self) -> None:
         storage: dict[str, dict[str, object]] = {"storage": {}}
-        repositories = {"first": {"enabled": True}, "second": {"enabled": True}}
+        repositories = {
+            item: {"enabled": True, "storage-id": "storage"}
+            for item in ("first", "second")
+        }
         backups = {
             "documents": {
                 "type": "files",
@@ -908,6 +911,11 @@ jobs:
             patch(
                 "restic_backups.generic.cli.restic.command", return_value=0
             ) as command,
+            patch("restic_backups.jobs.cli.usage.measure", return_value=100),
+            patch(
+                "restic_backups.jobs.workflow.restic.backup_preview",
+                return_value=(0, 25),
+            ) as preview,
         ):
             result = CliRunner().invoke(
                 app,
@@ -956,33 +964,24 @@ jobs:
                     backups,
                     repository_id="second",
                 ),
-                call(
-                    "documents",
-                    [
-                        "backup",
-                        "--dry-run",
-                        str(Path("~/Documents").expanduser()),
-                        "/tmp/example",
-                    ],
-                    storage,
-                    repositories,
-                    backups,
-                    repository_id="first",
-                ),
-                call(
-                    "documents",
-                    [
-                        "backup",
-                        "--dry-run",
-                        str(Path("~/Documents").expanduser()),
-                        "/tmp/example",
-                    ],
-                    storage,
-                    repositories,
-                    backups,
-                    repository_id="second",
-                ),
             ],
+        )
+        self.assertEqual(
+            preview.call_args_list,
+            [
+                call(
+                    "documents",
+                    ["backup", str(Path("~/Documents").expanduser()), "/tmp/example"],
+                    storage,
+                    repositories,
+                    backups,
+                    item,
+                )
+                for item in ("first", "second")
+            ],
+        )
+        self.assertIn(
+            "projected storage after: 125 B | estimated change: +25 B", dry_run.output
         )
 
     @patch("restic_backups.generic.cli.restic.repository_command", return_value=0)

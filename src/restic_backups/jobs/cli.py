@@ -19,7 +19,7 @@ from rich.table import Table
 from .. import audit, config, metrics
 from ..errors import BackupError
 from ..generic import cli as generic_cli
-from ..generic import restic
+from ..generic import restic, usage
 from ..generic.tui import group_disabled_choices, select
 from ..generic.tui import menu_choice as tui_menu_choice
 from ..github_repository import restore as github_restore
@@ -334,9 +334,27 @@ def run_command(
         else None
     )
     started = time.monotonic()
+    estimates: dict[str, int] = {}
+    before = {}
+    for repository_id in selected:
+        item = repositories[repository_id]
+        before[repository_id] = usage.measure(item, storage[item["storage-id"]])
+        logger.info(
+            "%s: %s: storage before: %s",
+            job_id,
+            repository_id,
+            usage.format_bytes(before[repository_id]),
+        )
     try:
         states, destinations = workflow.run(
-            job_id, jobs[job_id], selected, storage, repositories, jobs, dry_run=dry_run
+            job_id,
+            jobs[job_id],
+            selected,
+            storage,
+            repositories,
+            jobs,
+            dry_run=dry_run,
+            estimates=estimates,
         )
     except (BackupError, OSError) as exc:
         audit.finish(event_id, False)
@@ -349,6 +367,34 @@ def run_command(
             dry_run=dry_run,
         )
         fail(str(exc))
+    finally:
+        for repository_id in selected:
+            start = before[repository_id]
+            if dry_run:
+                change = estimates.get(repository_id)
+                projected = (
+                    start + change if start is not None and change is not None else None
+                )
+                logger.info(
+                    "%s: %s: projected storage after: %s | estimated change: %s",
+                    job_id,
+                    repository_id,
+                    usage.format_bytes(projected),
+                    usage.format_change(change),
+                )
+            else:
+                item = repositories[repository_id]
+                after = usage.measure(item, storage[item["storage-id"]])
+                change = (
+                    after - start if after is not None and start is not None else None
+                )
+                logger.info(
+                    "%s: %s: storage after: %s | net change: %s",
+                    job_id,
+                    repository_id,
+                    usage.format_bytes(after),
+                    usage.format_change(change),
+                )
     successful = all(
         value not in {"failed", "stale"} for value in states.values()
     ) and all(destinations.values())

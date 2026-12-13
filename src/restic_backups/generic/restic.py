@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import subprocess
@@ -126,9 +127,47 @@ def command(
         backup_id, storage, repositories, backups, repository_id
     )
     if args and args[0] == "backup":
-        tag = str(backups[backup_id].get("tag", backup_id))
-        args = ["backup", "--tag", tag, *args[1:]]
+        args = tagged_backup_args(backup_id, backups[backup_id], args)
     return repository_command(restic_repository, backend, args, quiet=quiet)
+
+
+def tagged_backup_args(
+    backup_id: str, backup: dict[str, Any], args: list[str]
+) -> list[str]:
+    tag = str(backup.get("tag", backup_id))
+    return ["backup", "--tag", tag, *args[1:]]
+
+
+def backup_preview(
+    backup_id: str,
+    args: list[str],
+    storage: dict[str, dict[str, Any]],
+    repositories: dict[str, dict[str, Any]],
+    backups: dict[str, dict[str, Any]],
+    repository_id: str,
+) -> tuple[int, int | None]:
+    """Run a tagged backup dry run and read its packed-byte estimate."""
+    restic_repository, backend = repository.resolve(
+        backup_id, storage, repositories, backups, repository_id
+    )
+    preview_args = tagged_backup_args(
+        backup_id, backups[backup_id], ["backup", "--dry-run", "--json", *args[1:]]
+    )
+    code, output = repository_run(
+        restic_repository, backend, preview_args, quiet=True, capture=True
+    )
+    if code == 0:
+        for line in reversed(output.splitlines()):
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(message, dict) and message.get("message_type") == "summary":
+                size = message.get("data_added_packed")
+                if type(size) is int and size >= 0:
+                    return code, size
+                break
+    return code, None
 
 
 def repository_command(
