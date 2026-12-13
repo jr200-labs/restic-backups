@@ -126,6 +126,7 @@ def interactive_menu() -> None:
                 menu_choice(
                     "Status", "Show latest snapshots for every job", "status", 10
                 ),
+                menu_choice("Usage", "Show snapshot storage by job", "usage", 10),
                 menu_choice("Help", "Show commands and flags", "help", 10),
                 menu_choice("Back", "Return to the top-level menu", "back", 10),
                 questionary.Separator(" "),
@@ -143,6 +144,11 @@ def interactive_menu() -> None:
                 status_command(None)
             except typer.Exit:
                 continue
+        elif selected == "usage":
+            try:
+                usage_menu()
+            except (typer.Abort, typer.Exit):
+                continue
         elif selected == "help":
             generic_cli.print_typer_help(app, "restic-backups job")
         else:
@@ -152,6 +158,23 @@ def interactive_menu() -> None:
                 job_menu(choose_job(None, jobs, repositories))
             except typer.Abort:
                 continue
+
+
+def usage_menu() -> None:
+    selected = select(
+        "Job storage usage:",
+        choices=[
+            menu_choice("All jobs", "Show each job and destination", "all"),
+            menu_choice("Select job", "Show one job's snapshot usage", "select"),
+            menu_choice("Back", "Return to the Jobs menu", "back"),
+            questionary.Separator(" "),
+        ],
+    ).unsafe_ask()
+    if selected == "all":
+        usage_command()
+    elif selected == "select":
+        _, _, repositories, jobs = validated()
+        usage_command(choose_job(None, jobs, repositories))
 
 
 def job_menu(job_id: str) -> None:
@@ -185,6 +208,9 @@ def job_menu(job_id: str) -> None:
                 menu_choice("Snapshots", "List immutable restore points", "snapshots"),
                 menu_choice(
                     "Snapshot size", "Measure one snapshot's data", "snapshot-usage"
+                ),
+                menu_choice(
+                    "Usage", "Show this job's snapshot storage by destination", "usage"
                 ),
                 menu_choice("Restic", "Run a native Restic command", "restic"),
             ]
@@ -225,6 +251,11 @@ def job_menu(job_id: str) -> None:
             try:
                 generic_cli.snapshot_usage_command(job_id)
             except (typer.Abort, typer.Exit):
+                continue
+        elif selected == "usage":
+            try:
+                usage_command(job_id)
+            except typer.Exit:
                 continue
         elif selected == "restic":
             generic_cli.restic_menu(job_id)
@@ -497,6 +528,110 @@ def data_dir_command(
     }
     job_id = choose_job(job, github_jobs, repositories)
     typer.echo(github_workflow.data_dir(job_id))
+
+
+def show_snapshot_usage(
+    job_id: str,
+    repository_id: str,
+    storage: dict[str, dict[str, Any]],
+    repositories: dict[str, dict[str, Any]],
+    jobs: dict[str, dict[str, Any]],
+) -> bool:
+    """Show one job and destination, returning whether measurement succeeded."""
+    repo = repositories[repository_id]
+    title = f"{job_id} / {repository_id}"
+    reason = config.repository_disabled_reason(repo)
+    if reason is not None:
+        typer.echo(f"{title} | {reason}")
+        return True
+
+    try:
+        tag, snapshots = restic.tagged_snapshots(
+            job_id, storage, repositories, jobs, repository_id
+        )
+    except (BackupError, OSError) as exc:
+        logger.warning("%s: snapshot usage unavailable: %s", title, exc)
+        return False
+    if not snapshots:
+        typer.echo(f"{title} | no snapshots")
+        return True
+
+    table = Table(title=title, box=box.ROUNDED)
+    table.add_column("Snapshot", no_wrap=True)
+    table.add_column("Time", no_wrap=True)
+    table.add_column("Referenced", justify="right")
+    table.add_column("Added at backup", justify="right")
+
+    complete = True
+
+    def referenced_size(selection: list[str]) -> int | None:
+        nonlocal complete
+        try:
+            return restic.stats_size(
+                job_id,
+                "raw-data",
+                selection,
+                storage,
+                repositories,
+                jobs,
+                repository_id,
+            )
+        except (BackupError, OSError) as exc:
+            logger.warning("%s: referenced storage unavailable: %s", title, exc)
+            complete = False
+            return None
+
+    sizes: list[int | None] = []
+    for snapshot in sorted(
+        snapshots, key=lambda item: str(item.get("time", "")), reverse=True
+    ):
+        size = referenced_size([snapshot["id"]])
+        sizes.append(size)
+        summary = snapshot.get("summary")
+        added = summary.get("data_added_packed") if isinstance(summary, dict) else None
+        table.add_row(
+            str(snapshot.get("short_id", snapshot["id"][:8])),
+            str(snapshot.get("time", "unknown")).replace("T", " ")[:19],
+            usage.format_bytes(size),
+            usage.format_bytes(added if type(added) is int and added >= 0 else None),
+        )
+    total = sizes[0] if len(sizes) == 1 else referenced_size(["--tag", tag])
+    table.add_row("Job total", "", usage.format_bytes(total), "", style="bold")
+    console.print(table)
+    return complete
+
+
+@app.command("usage")
+def usage_command(
+    job: Annotated[
+        str | None, typer.Argument(help="Job ID. Defaults to all configured jobs.")
+    ] = None,
+    repository_id: Annotated[
+        str | None,
+        typer.Option("--repository", "-r", help="Limit the report to one destination."),
+    ] = None,
+) -> None:
+    """Show referenced storage for each snapshot, grouped by job and destination."""
+    _, storage, repositories, jobs = validated()
+    selected = [choose_job(job, jobs, repositories)] if job is not None else list(jobs)
+    targets = [
+        (job_id, target_id)
+        for job_id in selected
+        for target_id in config.job_repository_ids(jobs[job_id], job_id)
+        if repository_id is None or target_id == repository_id
+    ]
+    if not targets:
+        fail("no configured job destinations match the selection")
+    typer.echo(
+        "Referenced sizes can overlap across snapshots and jobs. "
+        "Each job total counts its shared data once per destination."
+    )
+    complete = True
+    for job_id, target_id in targets:
+        if not show_snapshot_usage(job_id, target_id, storage, repositories, jobs):
+            complete = False
+    if not complete:
+        raise typer.Exit(1)
 
 
 @app.command("status")

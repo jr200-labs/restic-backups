@@ -200,8 +200,53 @@ def command_output(
     return output
 
 
-def stats_total_size(output: str) -> int:
-    """Read the byte count returned by Restic stats."""
+def tagged_snapshots(
+    backup_id: str,
+    storage: dict[str, dict[str, Any]],
+    repositories: dict[str, dict[str, Any]],
+    backups: dict[str, dict[str, Any]],
+    repository_id: str,
+) -> tuple[str, list[dict[str, Any]]]:
+    """List snapshots matching the configured job tag."""
+    tag = str(backups[backup_id].get("tag", backup_id))
+    output = command_output(
+        backup_id,
+        ["snapshots", "--tag", tag, "--json"],
+        storage,
+        repositories,
+        backups,
+        repository_id,
+    )
+    try:
+        snapshots = json.loads(output)
+    except json.JSONDecodeError:
+        fail("restic snapshots returned invalid JSON")
+    if not isinstance(snapshots, list) or any(
+        not isinstance(snapshot, dict) or not isinstance(snapshot.get("id"), str)
+        for snapshot in snapshots
+    ):
+        fail("restic snapshots returned invalid JSON")
+    return tag, snapshots
+
+
+def stats_size(
+    backup_id: str,
+    mode: str,
+    selection: list[str],
+    storage: dict[str, dict[str, Any]],
+    repositories: dict[str, dict[str, Any]],
+    backups: dict[str, dict[str, Any]],
+    repository_id: str,
+) -> int:
+    """Return the byte count for the selected snapshots in the requested mode."""
+    output = command_output(
+        backup_id,
+        ["stats", "--json", "--mode", mode, *selection],
+        storage,
+        repositories,
+        backups,
+        repository_id,
+    )
     try:
         result = json.loads(output)
     except json.JSONDecodeError:
