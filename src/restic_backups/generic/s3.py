@@ -1,4 +1,4 @@
-"""Destructive S3 repository operations."""
+"""S3 repository operations."""
 
 from __future__ import annotations
 
@@ -47,6 +47,21 @@ def is_initialized(restic_repository: dict[str, Any], storage: dict[str, Any]) -
             f"could not inspect repository '{restic_repository['id']}': {exc}"
         ) from exc
     return True
+
+
+def usage_bytes(restic_repository: dict[str, Any], storage: dict[str, Any]) -> int:
+    """Sum current object lengths under the repository prefix without reading objects."""
+    prefix = restic_repository["key_prefix"].strip("/")
+    if not prefix:
+        raise BackupError("repository usage requires an S3 prefix")
+    try:
+        paginator = client(storage).get_paginator("list_objects_v2")
+        pages = paginator.paginate(
+            Bucket=restic_repository["bucket"], Prefix=f"{prefix}/"
+        )
+        return sum(item["Size"] for page in pages for item in page.get("Contents", []))
+    except (BotoCoreError, ClientError) as exc:
+        raise BackupError("could not list repository objects") from exc
 
 
 def delete_repository(

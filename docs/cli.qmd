@@ -52,6 +52,33 @@ also carries timestamps and levels. Machine-readable internal calls remain
 quiet unless they fail. See [Logging configuration](configuration.qmd#logging)
 for the complete behavior and example output.
 
+## Repository storage usage
+
+Check all enabled destinations or select one repository:
+
+~~~sh
+uv run restic-backups generic repository usage
+uv run restic-backups generic repository usage personal-b2
+~~~
+
+Usage counts file lengths on local storage and current object bytes under the
+repository prefix on S3-compatible storage. S3 listing works with archive
+storage classes without retrieving backup contents. Noncurrent versions,
+incomplete uploads, and provider billing overhead are outside these totals.
+
+Each job run logs the size before the run, the size after the run, and the
+signed difference for each selected destination. The difference can include
+concurrent activity on a shared destination. A normal backup preserves old
+snapshots. To reclaim bytes from expired snapshots, use the separate retention
+and prune operations.
+
+File and Voice Memos dry runs use Restic's estimate of compressed, encrypted
+data and add it to the measured baseline for the projected total. The
+projection can omit repository overhead such as the new index and snapshot
+files. GitHub dry runs report the baseline and mark the projection unavailable
+because they skip source preparation. An unavailable measurement is reported
+without changing the job result.
+
 ## Prometheus metrics
 
 Jobs can push their latest result to a Prometheus Pushgateway. Set its URL before

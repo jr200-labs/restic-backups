@@ -1,0 +1,122 @@
+"""Storage usage reporting regression checks."""
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from restic_backups import config
+from restic_backups.generic import restic, s3
+
+
+def test_s3_usage_sums_current_objects_across_pages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock()
+    paginate = client.get_paginator.return_value.paginate
+    paginate.return_value = [
+        {"Contents": [{"Size": 100}, {"Size": 12}]},
+        {},
+        {"Contents": [{"Size": 31}]},
+    ]
+    monkeypatch.setattr(s3, "client", lambda _: client)
+
+    assert s3.usage_bytes({"bucket": "backups", "key_prefix": "/repo/"}, {}) == 143
+    client.get_paginator.assert_called_once_with("list_objects_v2")
+    paginate.assert_called_once_with(Bucket="backups", Prefix="repo/")
+
+
+@pytest.mark.skipif(shutil.which("restic") is None, reason="restic is not installed")
+def test_local_usage_reports_preview_and_measured_change(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = tmp_path / "document"
+    source.write_text("local backup fixture" * 100)
+    config_file = tmp_path / "config.yaml"
+    monkeypatch.setenv(config.CONFIG_ENV, str(config_file))
+    monkeypatch.setenv("RESTIC_BACKUPS_SOPS", "0")
+    monkeypatch.setenv("RESTIC_CACHE_DIR", str(tmp_path / "cache"))
+    config_file.write_text(
+        f"""
+storage:
+  - id: disk
+    type: local
+    path: {tmp_path}
+restic-repositories:
+  - id: first
+    storage-id: disk
+    enabled: true
+    path: first
+    password: test-password
+  - id: second
+    storage-id: disk
+    enabled: true
+    path: second
+    password: test-password
+jobs:
+  - job-id: documents
+    type: files
+    restic-repository-ids: [first, second]
+    source:
+      paths: [{source}]
+"""
+    )
+    _, storage, repositories, _ = config.load_validated()
+    for item in repositories.values():
+        assert restic.repository_command(item, storage["disk"], ["init"]) == 0
+
+    def disk_bytes(repo_id: str) -> int:
+        return sum(
+            path.stat().st_size
+            for path in (tmp_path / repo_id).rglob("*")
+            if path.is_file()
+        )
+
+    def cli(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-B", "-m", "restic_backups.cli", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    before = {repo_id: disk_bytes(repo_id) for repo_id in repositories}
+    report = cli("generic", "repository", "usage").stdout
+    for repo_id, size in before.items():
+        assert repo_id in report
+        assert f"{size:,} B" in report
+
+    job_args = (
+        "job",
+        "run",
+        "documents",
+        "--repository",
+        "first",
+        "--repository",
+        "second",
+    )
+    messages = cli(*job_args, "--dry-run").stderr.splitlines()
+    for repo_id, size in before.items():
+        assert any(
+            f"documents: {repo_id}: storage before: {size:,} B" in message
+            for message in messages
+        )
+        assert any(
+            f"documents: {repo_id}: projected storage after:" in message
+            and "estimated change: +" in message
+            for message in messages
+        )
+        assert disk_bytes(repo_id) == size
+
+    output = cli(*job_args).stderr
+    for repo_id, size in before.items():
+        after = disk_bytes(repo_id)
+        assert after > size
+        assert (
+            f"documents: {repo_id}: storage after: {after:,} B | net change: {after - size:+,} B"
+            in output
+        )

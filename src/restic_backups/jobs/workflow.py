@@ -19,6 +19,7 @@ def run(
     jobs: dict[str, dict[str, Any]],
     *,
     dry_run: bool = False,
+    estimates: dict[str, int] | None = None,
 ) -> tuple[dict[str, str], dict[str, bool]]:
     """Run any configured job and return type and destination results."""
     if job["type"] == "github-repository":
@@ -61,22 +62,27 @@ def run(
         paths = [str(recordings), str(summaries)]
         extra = ["--tag", "summaries", "--host", "mac-icloud"]
 
-    args = ["backup", *(["--dry-run"] if dry_run else []), *paths, *extra]
+    args = ["backup", *paths, *extra]
     destinations: dict[str, bool] = {}
     for repository_id in selected_repositories:
         try:
-            destinations[repository_id] = (
-                restic.command(
+            if dry_run and estimates is not None:
+                code, size = restic.backup_preview(
+                    job_id, args, storage, repositories, jobs, repository_id
+                )
+                if size is not None:
+                    estimates[repository_id] = size
+            else:
+                code = restic.command(
                     job_id,
-                    args,
+                    ["backup", "--dry-run", *args[1:]] if dry_run else args,
                     storage,
                     repositories,
                     jobs,
                     repository_id=repository_id,
                 )
-                == 0
-            )
-        except BackupError:
+            destinations[repository_id] = code == 0
+        except (BackupError, OSError):
             destinations[repository_id] = False
     state = "planned" if dry_run else "updated"
     return ({job["type"]: state}, destinations)

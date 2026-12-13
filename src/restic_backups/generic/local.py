@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import stat
 from typing import Any
 
 from ..errors import BackupError
@@ -12,6 +14,27 @@ from . import repository
 def is_initialized(restic_repository: dict[str, Any], storage: dict[str, Any]) -> bool:
     """Return whether the local repository has a Restic config file."""
     return (repository.local_path(restic_repository, storage) / "config").is_file()
+
+
+def usage_bytes(restic_repository: dict[str, Any], storage: dict[str, Any]) -> int:
+    """Sum file lengths under the repository without following internal symlinks."""
+    pending = [str(repository.local_path(restic_repository, storage))]
+    total = 0
+    while pending:
+        try:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    if stat.S_ISDIR(info.st_mode):
+                        pending.append(entry.path)
+                    elif stat.S_ISREG(info.st_mode):
+                        total += info.st_size
+        except FileNotFoundError:
+            continue
+    return total
 
 
 def delete_repository(
