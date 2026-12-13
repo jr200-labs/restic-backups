@@ -72,6 +72,11 @@ jobs:
     restic-repository-ids: [first, second]
     source:
       paths: [{source}]
+  - job-id: other
+    type: files
+    restic-repository-ids: [first]
+    source:
+      paths: [{source}]
 """
     )
     _, storage, repositories, jobs = config.load_validated()
@@ -156,3 +161,55 @@ jobs:
     assert "Stored size" in report
     for repo_id in repositories:
         assert usage.format_bytes(disk_bytes(repo_id)) in report
+
+    cli("job", "run", "documents", "--repository", "first")
+    cli("job", "run", "other", "--repository", "first")
+    _, snapshots = restic.tagged_snapshots(
+        "documents", storage, repositories, jobs, "first"
+    )
+    assert len(snapshots) == 2
+    _, other_snapshots = restic.tagged_snapshots(
+        "other", storage, repositories, jobs, "first"
+    )
+    other_id = other_snapshots[0]["short_id"]
+
+    report = cli("job", "usage", "documents", "--repository", "first").stdout
+    assert "documents / first" in report
+    assert "documents / second" not in report
+    assert other_id not in report
+    assert "Added at backup" in report
+    for snapshot in snapshots:
+        assert snapshot["short_id"] in report
+        assert usage.format_bytes(snapshot["summary"]["data_added_packed"]) in report
+    total = restic.stats_size(
+        "documents",
+        "raw-data",
+        ["--tag", "documents"],
+        storage,
+        repositories,
+        jobs,
+        "first",
+    )
+    each = [
+        restic.stats_size(
+            "documents",
+            "raw-data",
+            [snapshot["id"]],
+            storage,
+            repositories,
+            jobs,
+            "first",
+        )
+        for snapshot in snapshots
+    ]
+    assert total < sum(each)
+    assert any(
+        "Job total" in line and usage.format_bytes(total) in line
+        for line in report.splitlines()
+    )
+
+    report = cli("job", "usage").stdout
+    assert "documents / first" in report
+    assert "documents / second" in report
+    assert "other / first" in report
+    assert other_id in report

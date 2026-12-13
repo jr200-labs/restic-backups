@@ -84,6 +84,22 @@ files. GitHub dry runs report the baseline and mark the projection unavailable
 because they skip source preparation. An unavailable measurement is reported
 without changing the job result.
 
+## Job storage usage
+
+Choose **Jobs → Usage** to see all jobs or select one. Each job also has a
+**Usage** action. The report lists every snapshot by destination, including
+its referenced stored data and the packed bytes Restic reported adding when
+it took the snapshot. Older snapshots may lack the recorded added size.
+
+Each job total counts a blob once per destination, even if several snapshots
+refer to it. Jobs sharing a repository can also reference the same blobs. Use
+**Repositories → Storage usage** for the actual repository size.
+
+~~~sh
+uv run restic-backups job usage
+uv run restic-backups job usage documents --repository personal-b2
+~~~
+
 ## Snapshot size
 
 Choose **Snapshot size** in a job's menu, then select a destination and a

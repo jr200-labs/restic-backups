@@ -1320,26 +1320,12 @@ def load_snapshots(
     repositories: dict[str, dict[str, Any]],
     backups: dict[str, dict[str, Any]],
 ) -> tuple[str, list[dict[str, Any]]]:
-    tag = str(backups[backup_id].get("tag", backup_id))
     try:
-        loaded = json.loads(
-            restic.command_output(
-                backup_id,
-                ["snapshots", "--tag", tag, "--json"],
-                storage,
-                repositories,
-                backups,
-                repository_id,
-            )
+        return restic.tagged_snapshots(
+            backup_id, storage, repositories, backups, repository_id
         )
-    except (BackupError, json.JSONDecodeError) as exc:
+    except BackupError as exc:
         fail(str(exc))
-    if not isinstance(loaded, list) or any(
-        not isinstance(snapshot, dict) or not isinstance(snapshot.get("id"), str)
-        for snapshot in loaded
-    ):
-        fail("restic snapshots returned invalid JSON")
-    return tag, loaded
 
 
 def choose_snapshot(snapshots: list[dict[str, Any]], prompt: str) -> str:
@@ -1464,15 +1450,15 @@ def snapshot_usage_command(
         ("raw-data", "Referenced stored data"),
     ):
         try:
-            output = restic.command_output(
+            size = restic.stats_size(
                 backup_id,
-                ["stats", "--json", "--mode", mode, snapshot_id],
+                mode,
+                [snapshot_id],
                 storage,
                 repositories,
                 backups,
                 repository_id,
             )
-            size = restic.stats_total_size(output)
         except BackupError as exc:
             fail(str(exc))
         table.add_row(label, usage.format_bytes(size))
