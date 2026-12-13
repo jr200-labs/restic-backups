@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.16](https://github.com/jr200-labs/restic-backups/compare/v0.1.15...v0.1.16) (2026-12-13)
+
+
+### Features
+
+* report per-job snapshot storage usage ([#79](https://github.com/jr200-labs/restic-backups/issues/79)) ([dd390c8](https://github.com/jr200-labs/restic-backups/commit/dd390c8b89d01a50d2a6b9ef5959acbca4bfd1df))
+
 ## [0.1.15](https://github.com/jr200-labs/restic-backups/compare/v0.1.14...v0.1.15) (2026-12-13)
 
 
