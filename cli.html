@@ -271,6 +271,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul>
   <li><a href="#repository-storage-usage" id="toc-repository-storage-usage" class="nav-link active" data-scroll-target="#repository-storage-usage">Repository storage usage</a></li>
+  <li><a href="#job-storage-usage" id="toc-job-storage-usage" class="nav-link" data-scroll-target="#job-storage-usage">Job storage usage</a></li>
   <li><a href="#snapshot-size" id="toc-snapshot-size" class="nav-link" data-scroll-target="#snapshot-size">Snapshot size</a></li>
   <li><a href="#prometheus-metrics" id="toc-prometheus-metrics" class="nav-link" data-scroll-target="#prometheus-metrics">Prometheus metrics</a></li>
   <li><a href="#audit-log" id="toc-audit-log" class="nav-link" data-scroll-target="#audit-log">Audit log</a></li>
@@ -324,17 +325,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Each job run logs the size before the run, the size after the run, and the signed difference for each selected destination. The difference can include concurrent activity on a shared destination. A normal backup preserves old snapshots. To reclaim bytes from expired snapshots, use the separate retention and prune operations.</p>
 <p>File and Voice Memos dry runs use Restic’s estimate of compressed, encrypted data and add it to the measured baseline for the projected total. The projection can omit repository overhead such as the new index and snapshot files. GitHub dry runs report the baseline and mark the projection unavailable because they skip source preparation. An unavailable measurement is reported without changing the job result.</p>
 </section>
+<section id="job-storage-usage" class="level2">
+<h2 class="anchored" data-anchor-id="job-storage-usage">Job storage usage</h2>
+<p>Choose <strong>Jobs → Usage</strong> to see all jobs or select one. Each job also has a <strong>Usage</strong> action. The report lists every snapshot by destination, including its referenced stored data and the packed bytes Restic reported adding when it took the snapshot. Older snapshots may lack the recorded added size.</p>
+<p>Each job total counts a blob once per destination, even if several snapshots refer to it. Jobs sharing a repository can also reference the same blobs. Use <strong>Repositories → Storage usage</strong> for the actual repository size.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups job usage</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups job usage documents <span class="at">--repository</span> personal-b2</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
 <section id="snapshot-size" class="level2">
 <h2 class="anchored" data-anchor-id="snapshot-size">Snapshot size</h2>
 <p>Choose <strong>Snapshot size</strong> in a job’s menu, then select a destination and a snapshot. You can also pass the job and snapshot ID directly:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups generic snapshot usage documents <span class="op">&lt;</span>snapshot-id<span class="op">&gt;</span> --repository personal-b2</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups generic snapshot usage documents <span class="op">&lt;</span>snapshot-id<span class="op">&gt;</span> --repository personal-b2</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><strong>Restore size</strong> is the size of the restored files. <strong>Referenced stored data</strong> counts the deduplicated, compressed data referenced by that snapshot. Snapshots can share stored data, so their sizes overlap. Use repository usage for the total stored size. On cold S3 storage, snapshot queries follow the configured archive retrieval policy.</p>
 </section>
 <section id="prometheus-metrics" class="level2">
 <h2 class="anchored" data-anchor-id="prometheus-metrics">Prometheus metrics</h2>
 <p>Jobs can push their latest result to a Prometheus Pushgateway. Set its URL before running a job:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">RESTIC_BACKUPS_PROMETHEUS_PUSHGATEWAY_URL</span><span class="op">=</span>http://pushgateway:9091</span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups job run photos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">RESTIC_BACKUPS_PROMETHEUS_PUSHGATEWAY_URL</span><span class="op">=</span>http://pushgateway:9091</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups job run photos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Metrics are disabled when the environment variable is unset. See <a href="./configuration.html#prometheus">Prometheus configuration</a> for metric names, labels, Pushgateway behavior, and a Prometheus scrape example.</p>
 </section>
 <section id="audit-log" class="level2">
@@ -347,7 +355,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>The <code>started-id</code> links completion to the corresponding <code>started</code> event. A <code>started</code> event without a matching <code>finished</code> event indicates an interrupted process. The file is append-only: existing records are never rewritten. It is created with owner-only permissions (<code>0600</code>). Job writes include their selected destinations and result details. Restic write records contain the exact raw Restic arguments, including generated repository options. Direct repository destruction is recorded as a <code>restic-backups</code> command because it intentionally bypasses Restic. Credentials and repository passwords are passed through the environment rather than arguments. Values attached to password-, secret-, token-, credential-, and key-like arguments are replaced with <code>[REDACTED]</code>.</p>
 <p>The log can still reveal repository names and local paths. Keep it private and rotate or archive it according to your own retention policy. To turn auditing off explicitly:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">RESTIC_BACKUPS_AUDIT</span><span class="op">=</span>0</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">RESTIC_BACKUPS_AUDIT</span><span class="op">=</span>0</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The values <code>false</code>, <code>no</code>, and <code>off</code> are also accepted, case-insensitively.</p>
 </section>
 <section id="root-commands" class="level2">
@@ -390,9 +398,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 <p>Use <a href="./generic.html">Generic Backups</a> for restic passthrough, repository initialization, restores, and managed data directories. Use <a href="./github-repositories.html">GitHub Repositories</a> for Git history and selected GitHub-hosted data. Use <a href="./voice-memos.html">Voice Memos Backups</a> for the macOS-specific workflow.</p>
 <p>Run subcommand help without loading a configuration:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups job <span class="at">--help</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups generic <span class="at">--help</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups voice-memos <span class="at">--help</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups job <span class="at">--help</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups generic <span class="at">--help</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run restic-backups voice-memos <span class="at">--help</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 
 
 </section>

@@ -468,6 +468,17 @@
     ]
   },
   {
+    "objectID": "cli.html#job-storage-usage",
+    "href": "cli.html#job-storage-usage",
+    "title": "CLI",
+    "section": "Job storage usage",
+    "text": "Job storage usage\nChoose Jobs → Usage to see all jobs or select one. Each job also has a Usage action. The report lists every snapshot by destination, including its referenced stored data and the packed bytes Restic reported adding when it took the snapshot. Older snapshots may lack the recorded added size.\nEach job total counts a blob once per destination, even if several snapshots refer to it. Jobs sharing a repository can also reference the same blobs. Use Repositories → Storage usage for the actual repository size.\nuv run restic-backups job usage\nuv run restic-backups job usage documents --repository personal-b2",
+    "crumbs": [
+      "Setup",
+      "CLI"
+    ]
+  },
+  {
     "objectID": "cli.html#snapshot-size",
     "href": "cli.html#snapshot-size",
     "title": "CLI",
