@@ -1,6 +1,6 @@
 [project]
 name = "restic-backups"
-version = "0.1.15"
+version = "0.1.16"
 description = "Restic backup CLI with optional SOPS configuration."
 readme = "README.md"
 requires-python = ">=3.15.3,<3.16"
