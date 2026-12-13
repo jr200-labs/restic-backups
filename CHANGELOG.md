@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.15](https://github.com/jr200-labs/restic-backups/compare/v0.1.14...v0.1.15) (2026-12-13)
+
+
+### Features
+
+* show storage usage in interactive menus ([#77](https://github.com/jr200-labs/restic-backups/issues/77)) ([5553d2f](https://github.com/jr200-labs/restic-backups/commit/5553d2ff6196b224e54333d08b97c3e64e92937c))
+
 ## [0.1.14](https://github.com/jr200-labs/restic-backups/compare/v0.1.13...v0.1.14) (2026-12-13)
 
 
