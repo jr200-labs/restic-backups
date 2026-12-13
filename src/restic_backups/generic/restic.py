@@ -200,6 +200,18 @@ def command_output(
     return output
 
 
+def stats_total_size(output: str) -> int:
+    """Read the byte count returned by Restic stats."""
+    try:
+        result = json.loads(output)
+    except json.JSONDecodeError:
+        fail("restic stats returned invalid JSON")
+    size = result.get("total_size") if isinstance(result, dict) else None
+    if type(size) is not int or size < 0:
+        fail("restic stats returned an invalid total size")
+    return size
+
+
 def archive_options(
     restic_repository: dict[str, Any],
     args: list[str],
@@ -222,6 +234,7 @@ def archive_options(
         "prune",
         "restore",
         "snapshots",
+        "stats",
     }:
         fail(f"restic command '{args[0]}' is not supported for cold S3 storage")
     if os.environ.get("ALLOW_ARCHIVE_RETRIEVAL") != "1":

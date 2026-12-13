@@ -180,9 +180,12 @@ def job_menu(job_id: str) -> None:
         choices.extend(
             [
                 menu_choice(
-                    "Status", "Show latest snapshots and job details", "status"
+                    "Status", "Show latest snapshots and destination usage", "status"
                 ),
                 menu_choice("Snapshots", "List immutable restore points", "snapshots"),
+                menu_choice(
+                    "Snapshot size", "Measure one snapshot's data", "snapshot-usage"
+                ),
                 menu_choice("Restic", "Run a native Restic command", "restic"),
             ]
         )
@@ -218,6 +221,11 @@ def job_menu(job_id: str) -> None:
             except (typer.Abort, typer.Exit):
                 continue
             continue
+        elif selected == "snapshot-usage":
+            try:
+                generic_cli.snapshot_usage_command(job_id)
+            except (typer.Abort, typer.Exit):
+                continue
         elif selected == "restic":
             generic_cli.restic_menu(job_id)
         elif selected == "data-dir":
@@ -493,7 +501,7 @@ def data_dir_command(
 
 @app.command("status")
 def status_command(job: str | None = typer.Argument(None)) -> None:
-    """Show latest Restic snapshots for all jobs or one job."""
+    """Show latest Restic snapshots and destination usage for all jobs or one job."""
     _, storage, repositories, jobs = validated()
     generic_cli.probe_repository_initialization(storage, repositories)
     selected_jobs = jobs
@@ -501,9 +509,23 @@ def status_command(job: str | None = typer.Argument(None)) -> None:
         job_id = choose_job(job, jobs, repositories)
         selected_jobs = {job_id: jobs[job_id]}
     snapshots_by_repository: dict[str, list[dict[str, Any]] | None] = {}
+    sizes: dict[str, int | None] = {}
     table = Table(title="Job status", box=box.ROUNDED)
-    for heading in ("Job ID", "Type", "Destination", "Snapshot", "Time", "Job state"):
-        table.add_column(heading, style="cyan" if heading == "Job ID" else None)
+    for heading in (
+        "Job ID",
+        "Type",
+        "Destination",
+        "Stored size",
+        "Snapshot",
+        "Time",
+        "Job state",
+    ):
+        table.add_column(
+            heading,
+            style="cyan" if heading == "Job ID" else None,
+            justify="right" if heading == "Stored size" else "left",
+            no_wrap=heading == "Stored size",
+        )
     failed = False
     for job_id, item in selected_jobs.items():
         state = "—"
@@ -558,8 +580,22 @@ def status_command(job: str | None = typer.Argument(None)) -> None:
                     snapshots_by_repository[repository_id] = None
                     snapshot_id = "error"
                     failed = True
+            repo = repositories[repository_id]
+            stored_size = "—"
+            if config.repository_is_enabled(repo):
+                if repository_id not in sizes:
+                    sizes[repository_id] = usage.measure(
+                        repo, storage[repo["storage-id"]]
+                    )
+                stored_size = usage.format_bytes(sizes[repository_id])
             table.add_row(
-                job_id, item["type"], repository_id, snapshot_id, snapshot_time, state
+                job_id,
+                item["type"],
+                repository_id,
+                stored_size,
+                snapshot_id,
+                snapshot_time,
+                state,
             )
     console.print(table)
     if failed:
