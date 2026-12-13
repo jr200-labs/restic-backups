@@ -1,5 +1,6 @@
 """Storage usage reporting regression checks."""
 
+import json
 import shutil
 import subprocess
 import sys
@@ -9,7 +10,15 @@ from unittest.mock import Mock
 import pytest
 
 from restic_backups import config
-from restic_backups.generic import restic, s3
+from restic_backups.generic import restic, s3, usage
+
+
+def test_usage_formats_variable_units_and_signed_changes() -> None:
+    assert usage.format_bytes(999) == "999 B"
+    assert usage.format_bytes(1_250) == "1.25 kB"
+    assert usage.format_bytes(2_000_000) == "2 MB"
+    assert usage.format_change(-3_500_000_000) == "-3.5 GB"
+    assert usage.format_change(0) == "0 B"
 
 
 def test_s3_usage_sums_current_objects_across_pages(
@@ -65,7 +74,7 @@ jobs:
       paths: [{source}]
 """
     )
-    _, storage, repositories, _ = config.load_validated()
+    _, storage, repositories, jobs = config.load_validated()
     for item in repositories.values():
         assert restic.repository_command(item, storage["disk"], ["init"]) == 0
 
@@ -88,7 +97,9 @@ jobs:
     report = cli("generic", "repository", "usage").stdout
     for repo_id, size in before.items():
         assert repo_id in report
-        assert f"{size:,} B" in report
+        assert usage.format_bytes(size) in report
+    assert "Total" in report
+    assert usage.format_bytes(sum(before.values())) in report
 
     job_args = (
         "job",
@@ -102,7 +113,8 @@ jobs:
     messages = cli(*job_args, "--dry-run").stderr.splitlines()
     for repo_id, size in before.items():
         assert any(
-            f"documents: {repo_id}: storage before: {size:,} B" in message
+            f"documents: {repo_id}: storage before: {usage.format_bytes(size)}"
+            in message
             for message in messages
         )
         assert any(
@@ -117,6 +129,30 @@ jobs:
         after = disk_bytes(repo_id)
         assert after > size
         assert (
-            f"documents: {repo_id}: storage after: {after:,} B | net change: {after - size:+,} B"
-            in output
+            f"documents: {repo_id}: storage after: {usage.format_bytes(after)}"
+            f" | net change: {usage.format_change(after - size)}" in output
         )
+
+    snapshots = json.loads(
+        restic.command_output(
+            "documents", ["snapshots", "--json"], storage, repositories, jobs, "first"
+        )
+    )
+    snapshot_id = snapshots[0]["id"][:8]
+    report = cli(
+        "generic",
+        "snapshot",
+        "usage",
+        "documents",
+        snapshot_id,
+        "--repository",
+        "first",
+    ).stdout
+    assert "Restore size" in report
+    assert usage.format_bytes(source.stat().st_size) in report
+    assert "Referenced stored data" in report
+
+    report = cli("job", "status", "documents").stdout
+    assert "Stored size" in report
+    for repo_id in repositories:
+        assert usage.format_bytes(disk_bytes(repo_id)) in report

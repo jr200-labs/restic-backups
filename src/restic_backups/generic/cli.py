@@ -228,6 +228,9 @@ def repository_menu() -> None:
                     "list",
                 ),
                 menu_choice(
+                    "Storage usage", "Show sizes and the combined total", "usage"
+                ),
+                menu_choice(
                     "Prime cache",
                     "Download and validate repository metadata",
                     "prime-cache",
@@ -264,6 +267,8 @@ def repository_menu() -> None:
                 print_typer_help(repository_app, "restic-backups generic repository")
             elif selected == "list":
                 repository_list_command()
+            elif selected == "usage":
+                repository_usage_command()
             elif selected == "init":
                 init_menu()
                 return
@@ -729,14 +734,15 @@ def repository_usage_command(
         typer.Argument(help="Repository ID. Defaults to all enabled repositories."),
     ] = None,
 ) -> None:
-    """Show stored bytes for configured repositories."""
+    """Show storage usage for configured repositories."""
     _, storage, repositories, _ = validated()
     if repository_id is not None and repository_id not in repositories:
         fail(f"unknown repository '{repository_id}'")
     table = Table(title="Repository storage usage", box=box.ROUNDED)
     table.add_column("Repository")
     table.add_column("Storage")
-    table.add_column("Stored bytes", justify="right")
+    table.add_column("Stored size", justify="right")
+    measured: list[int] = []
     complete = True
     for item_id, item in repositories.items():
         if repository_id is not None and item_id != repository_id:
@@ -749,7 +755,14 @@ def repository_usage_command(
         backend = storage[item["storage-id"]]
         size = usage.measure(item, backend)
         table.add_row(Text(item_id), Text(backend["id"]), usage.format_bytes(size))
-        complete = complete and size is not None
+        if size is None:
+            complete = False
+        else:
+            measured.append(size)
+    if repository_id is None and table.row_count:
+        label = "Total" if complete else "Measured total"
+        total = sum(measured) if measured else None
+        table.add_row(label, "", usage.format_bytes(total), style="bold")
     console.print(table)
     if not complete:
         raise typer.Exit(1)
@@ -1398,6 +1411,73 @@ def snapshots_command(
             ", ".join(str(tag) for tag in tags) or "—",
         )
     console.print(table)
+
+
+@snapshot_app.command("usage")
+def snapshot_usage_command(
+    backup: Annotated[
+        str | None,
+        typer.Argument(help="Job ID, or choose interactively.", metavar="JOB_ID"),
+    ] = None,
+    snapshot: Annotated[
+        str | None,
+        typer.Argument(help="Snapshot ID or unique prefix, or choose interactively."),
+    ] = None,
+    repository_id: Annotated[
+        str | None,
+        typer.Option("--repository", "-r", help="Repository ID."),
+    ] = None,
+) -> None:
+    """Show the restore size and stored data referenced by one snapshot."""
+    if snapshot is None and not sys.stdin.isatty():
+        fail("snapshot ID is required when stdin is not interactive")
+    _, storage, repositories, backups = validated()
+    if backup is None or repository_id is None:
+        probe_repository_initialization(storage, repositories)
+    backup_id = choose_backup(backup, repositories, backups)
+    repository_id = choose_repository(backup_id, repository_id, repositories, backups)
+    tag, snapshots = load_snapshots(
+        backup_id, repository_id, storage, repositories, backups
+    )
+    if not snapshots and snapshot is None:
+        error_console.print(
+            Text(f"{backup_id}: no snapshots tagged '{tag}'", style="yellow")
+        )
+        return
+    if snapshot is None:
+        snapshot_id = choose_snapshot(snapshots, "Snapshot to measure:")
+    else:
+        matches = [item["id"] for item in snapshots if item["id"].startswith(snapshot)]
+        if not matches:
+            fail(f"snapshot '{snapshot}' was not found for job '{backup_id}'")
+        if len(matches) > 1:
+            fail(f"snapshot prefix '{snapshot}' matches multiple snapshots")
+        snapshot_id = matches[0]
+
+    table = Table(
+        title=f"Snapshot {snapshot_id[:8]} in {repository_id}", box=box.ROUNDED
+    )
+    table.add_column("Measurement")
+    table.add_column("Size", justify="right")
+    for mode, label in (
+        ("restore-size", "Restore size"),
+        ("raw-data", "Referenced stored data"),
+    ):
+        try:
+            output = restic.command_output(
+                backup_id,
+                ["stats", "--json", "--mode", mode, snapshot_id],
+                storage,
+                repositories,
+                backups,
+                repository_id,
+            )
+            size = restic.stats_total_size(output)
+        except BackupError as exc:
+            fail(str(exc))
+        table.add_row(label, usage.format_bytes(size))
+    console.print(table)
+    console.print("Snapshots can share stored data. Their referenced sizes overlap.")
 
 
 @snapshot_app.command("forget")

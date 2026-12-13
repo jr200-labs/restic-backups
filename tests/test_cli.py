@@ -68,13 +68,22 @@ class VoiceMemosCliTest(unittest.TestCase):
         status.assert_called_once_with(None)
         self.assertEqual(select.call_count, 3)
 
-        prompt.unsafe_ask.side_effect = ["status", "snapshots", "data-dir", "back"]
+        prompt.unsafe_ask.side_effect = [
+            "status",
+            "snapshots",
+            "snapshot-usage",
+            "data-dir",
+            "back",
+        ]
         jobs = {"github": {"type": "github-owner"}}
         with (
             patch("restic_backups.jobs.cli.select", return_value=prompt) as select,
             patch("restic_backups.jobs.cli.validated", return_value=({}, {}, {}, jobs)),
             patch("restic_backups.jobs.cli.status_command") as status,
             patch("restic_backups.jobs.cli.generic_cli.snapshots_command") as snapshots,
+            patch(
+                "restic_backups.jobs.cli.generic_cli.snapshot_usage_command"
+            ) as snapshot_usage,
             patch("restic_backups.jobs.cli.data_dir_command") as data_dir,
         ):
             jobs_cli.job_menu("github")
@@ -92,12 +101,23 @@ class VoiceMemosCliTest(unittest.TestCase):
                 choice_title(choice).split()[0]
                 for choice in select.call_args_list[0].kwargs["choices"][:-1]
             ],
-            ["Run", "Restore", "Status", "Snapshots", "Restic", "Data", "Help", "Back"],
+            [
+                "Run",
+                "Restore",
+                "Status",
+                "Snapshots",
+                "Snapshot",
+                "Restic",
+                "Data",
+                "Help",
+                "Back",
+            ],
         )
         status.assert_called_once_with("github")
         snapshots.assert_called_once_with("github")
+        snapshot_usage.assert_called_once_with("github")
         data_dir.assert_called_once_with("github")
-        self.assertEqual(select.call_count, 4)
+        self.assertEqual(select.call_count, 5)
 
         prompt.unsafe_ask.side_effect = ["back"]
         with (
@@ -115,7 +135,8 @@ class VoiceMemosCliTest(unittest.TestCase):
             if isinstance(choice, questionary.Choice)
         ]
         self.assertEqual(
-            voice_values[:5], ["run", "voice", "status", "snapshots", "restic"]
+            voice_values[:6],
+            ["run", "voice", "status", "snapshots", "snapshot-usage", "restic"],
         )
 
     def test_voice_memos_uses_configured_summary_directory(self) -> None:
@@ -522,14 +543,16 @@ class VoiceMemosCliTest(unittest.TestCase):
 
     @patch("restic_backups.generic.cli.select")
     @patch("restic_backups.generic.cli.repository_list_command")
-    def test_repository_list_returns_to_repository_menu(
-        self, list_command, select
+    @patch("restic_backups.generic.cli.repository_usage_command")
+    def test_repository_reports_return_to_repository_menu(
+        self, usage_command, list_command, select
     ) -> None:
-        select.return_value.unsafe_ask.side_effect = ["list", "back"]
+        select.return_value.unsafe_ask.side_effect = ["list", "usage", "back"]
 
         repository_menu()
 
         list_command.assert_called_once_with()
+        usage_command.assert_called_once_with()
         self.assertEqual(
             [
                 choice.value
@@ -537,6 +560,7 @@ class VoiceMemosCliTest(unittest.TestCase):
             ],
             [
                 "list",
+                "usage",
                 "prime-cache",
                 "copy",
                 "prune",

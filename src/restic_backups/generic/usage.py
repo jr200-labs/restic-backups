@@ -26,8 +26,21 @@ def measure(restic_repository: dict[str, Any], storage: dict[str, Any]) -> int |
 
 
 def format_bytes(size: int | None) -> str:
-    return "unavailable" if size is None else f"{size:,} B"
+    if size is None:
+        return "unavailable"
+    if size < 1_000:
+        return f"{size} B"
+    scaled, unit = float(size), "B"
+    for next_unit in ("kB", "MB", "GB", "TB", "PB", "EB"):
+        if round(scaled, 2) < 1_000:
+            break
+        scaled /= 1_000
+        unit = next_unit
+    amount = f"{scaled:.2f}".rstrip("0").rstrip(".")
+    return f"{amount} {unit}"
 
 
 def format_change(size: int | None) -> str:
-    return "unavailable" if size is None else f"{size:+,} B"
+    if size is None or size == 0:
+        return format_bytes(size)
+    return ("+" if size > 0 else "-") + format_bytes(abs(size))

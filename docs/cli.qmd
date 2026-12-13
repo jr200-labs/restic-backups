@@ -54,6 +54,11 @@ for the complete behavior and example output.
 
 ## Repository storage usage
 
+In the interactive menu, **Repositories → Storage usage** shows each
+enabled repository and the combined total. **Jobs → Status** shows the
+repository size next to each destination. A shared repository's size includes
+every job stored there.
+
 Check all enabled destinations or select one repository:
 
 ~~~sh
@@ -78,6 +83,21 @@ projection can omit repository overhead such as the new index and snapshot
 files. GitHub dry runs report the baseline and mark the projection unavailable
 because they skip source preparation. An unavailable measurement is reported
 without changing the job result.
+
+## Snapshot size
+
+Choose **Snapshot size** in a job's menu, then select a destination and a
+snapshot. You can also pass the job and snapshot ID directly:
+
+~~~sh
+uv run restic-backups generic snapshot usage documents <snapshot-id> --repository personal-b2
+~~~
+
+**Restore size** is the size of the restored files. **Referenced stored data**
+counts the deduplicated, compressed data referenced by that snapshot.
+Snapshots can share stored data, so their sizes overlap. Use repository usage
+for the total stored size. On cold S3 storage, snapshot queries follow the
+configured archive retrieval policy.
 
 ## Prometheus metrics
 
